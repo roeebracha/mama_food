@@ -1,15 +1,16 @@
+import { useLibrary, useRecipe } from "@/components/library-provider";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { findRecipe, recipeIdParam } from "@/lib/find-recipe";
+import { recipeIdParam } from "@/lib/find-recipe";
 import { categoryNames, formatIngredient, sourceLabel, timeSummary } from "@/lib/recipe-labels";
 import { swatchFor } from "@/lib/swatch";
-import { mockCategories } from "@mama/shared";
 import { Link, Stack, useLocalSearchParams } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { Image, ScrollView, View } from "react-native";
 
 export default function RecipeScreen() {
   const params = useLocalSearchParams<{ id: string }>();
-  const recipe = findRecipe(recipeIdParam(params.id));
+  const { categories, previewFor } = useLibrary();
+  const recipe = useRecipe(recipeIdParam(params.id));
 
   if (!recipe) {
     return (
@@ -26,20 +27,31 @@ export default function RecipeScreen() {
   }
 
   const summary = timeSummary(recipe);
-  const names = categoryNames(recipe, mockCategories);
+  const names = categoryNames(recipe, categories);
+  const original = recipe.originalImages[0];
+  const preview = original ? previewFor(original.path) : undefined;
 
   return (
     <>
       <Stack.Screen options={{ title: recipe.title }} />
       <ScrollView className="bg-background flex-1" contentContainerClassName="gap-6 px-4 pb-10 pt-4">
-        <View
-          className="h-44 items-center justify-center rounded-2xl"
-          style={{ backgroundColor: swatchFor(recipe.id) }}
-        >
-          <Text className="font-heebo-bold text-white text-lg">
-            {recipe.originalImages.length > 0 ? "התמונה המקורית" : "אין תמונה מקורית"}
-          </Text>
-        </View>
+        {preview ? (
+          <Image
+            accessibilityIgnoresInvertColors
+            accessibilityLabel="התמונה המקורית"
+            source={{ uri: preview }}
+            style={{ width: "100%", height: 220, borderRadius: 16 }}
+          />
+        ) : (
+          <View
+            className="h-44 items-center justify-center rounded-2xl"
+            style={{ backgroundColor: swatchFor(recipe.id) }}
+          >
+            <Text className="font-heebo-bold text-lg text-white">
+              {recipe.originalImages.length > 0 ? "התמונה המקורית" : "אין תמונה מקורית"}
+            </Text>
+          </View>
+        )}
 
         <View className="gap-2">
           <Text variant="h2">{recipe.title}</Text>

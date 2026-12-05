@@ -1,9 +1,10 @@
+import { useLibrary } from "@/components/library-provider";
 import { RecipeCard } from "@/components/recipe-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { filterRecipes, type RecipeLayout } from "@/lib/filter-recipes";
-import { mockCategories, mockRecipes } from "@mama/shared";
+import { Link } from "expo-router";
 import { LayoutGrid, List, SearchX } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -12,14 +13,15 @@ export default function RecipesScreen() {
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [layout, setLayout] = useState<RecipeLayout>("list");
+  const { recipes, categories: storedCategories, previewFor } = useLibrary();
 
   const categories = useMemo(
-    () => [...mockCategories].sort((left, right) => left.sortOrder - right.sortOrder),
-    [],
+    () => [...storedCategories].sort((left, right) => left.sortOrder - right.sortOrder),
+    [storedCategories],
   );
   const results = useMemo(
-    () => filterRecipes(mockRecipes, query, categoryId),
-    [query, categoryId],
+    () => filterRecipes(recipes, query, categoryId),
+    [recipes, query, categoryId],
   );
   const filtering = query.trim().length > 0 || categoryId !== null;
 
@@ -103,6 +105,7 @@ export default function RecipesScreen() {
                 key={recipe.id}
                 categories={categories}
                 layout="list"
+                previewUri={previewFor(recipe.originalImages[0]?.path ?? "")}
                 recipe={recipe}
               />
             ))
@@ -110,13 +113,25 @@ export default function RecipesScreen() {
             <View className="flex-row flex-wrap">
               {results.map((recipe) => (
                 <View key={recipe.id} className="w-1/2 p-1">
-                  <RecipeCard categories={categories} layout="grid" recipe={recipe} />
+                  <RecipeCard
+                    categories={categories}
+                    layout="grid"
+                    previewUri={previewFor(recipe.originalImages[0]?.path ?? "")}
+                    recipe={recipe}
+                  />
                 </View>
               ))}
             </View>
           )}
         </ScrollView>
       )}
+      <View className="px-4 pb-4 pt-2">
+        <Link href="/add" asChild>
+          <Button accessibilityLabel="הוספת מתכון" size="lg">
+            <Text>הוספת מתכון</Text>
+          </Button>
+        </Link>
+      </View>
     </View>
   );
 }

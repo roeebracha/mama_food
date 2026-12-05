@@ -1,6 +1,7 @@
+import { useRecipe } from "@/components/library-provider";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { findRecipe, recipeIdParam } from "@/lib/find-recipe";
+import { recipeIdParam } from "@/lib/find-recipe";
 import { formatIngredient } from "@/lib/recipe-labels";
 import { useKeepAwake } from "expo-keep-awake";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -11,7 +12,7 @@ export default function CookScreen() {
   useKeepAwake("cook-mode");
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
-  const recipe = findRecipe(recipeIdParam(params.id));
+  const recipe = useRecipe(recipeIdParam(params.id));
   const [index, setIndex] = useState(0);
   const [showIngredients, setShowIngredients] = useState(false);
 
