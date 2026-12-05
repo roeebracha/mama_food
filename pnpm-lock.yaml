@@ -32,6 +32,9 @@ importers:
       '@expo-google-fonts/heebo':
         specifier: ^0.4.2
         version: 0.4.2
+      '@mama/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@rn-primitives/portal':
         specifier: ^1.4.0
         version: 1.5.3(@types/react@19.3.3)(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -117,6 +120,9 @@ importers:
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(jiti@1.21.7)(terser@5.51.4))
 
   packages/shared:
     dependencies:
