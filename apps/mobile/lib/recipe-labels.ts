@@ -1,4 +1,4 @@
-import type { Category, Recipe, SourceType } from "@mama/shared";
+import type { Category, Ingredient, Recipe, SourceType } from "@mama/shared";
 
 const sourceLabels: Record<SourceType, string> = {
   handwritten: "כתב יד",
@@ -30,6 +30,21 @@ export function formatDuration(minutes: number): string {
     return `${hours} שע׳`;
   }
   return `${hours} שע׳ ${rest} דק׳`;
+}
+
+function formatQuantity(quantity: number): string {
+  return Number.isInteger(quantity) ? String(quantity) : String(quantity);
+}
+
+export function formatIngredient(ingredient: Ingredient): string {
+  const amount = [
+    ingredient.quantity === null ? null : formatQuantity(ingredient.quantity),
+    ingredient.unit,
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
+  const line = amount ? `${amount} ${ingredient.name}` : ingredient.name;
+  return ingredient.note ? `${line} · ${ingredient.note}` : line;
 }
 
 export function timeSummary(recipe: Recipe): string | null {
