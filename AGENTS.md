@@ -42,6 +42,7 @@ packages/shared    Domain contract: zod schemas, types, Hebrew fixtures.
 
 - The mobile app never calls a model provider, an AI SDK, or AI Gateway. Extraction is an async job. The app sends a job and reads status. See ADR-006.
 - Supabase is Postgres + Auth + Storage only. No Edge Functions. Business logic belongs in `apps/api`. See ADR-004.
+- When the API is built, ordinary reads and writes use the user's JWT so RLS runs. The service role is for operations a user-scoped query cannot do, such as deleting the auth user.
 - Persist storage paths, not full image URLs.
 - User profiles are ours, keyed by the identity provider’s subject id. `auth.users` is not the domain user.
 

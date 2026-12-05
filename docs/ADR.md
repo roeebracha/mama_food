@@ -109,6 +109,8 @@ Each record has the context, the decision, why this option won, what else was co
 
 The API is ordinary TypeScript on an ordinary HTTP server. Vercel is the planned host because the deployment unit is a web service, not because the domain model depends on Vercel. The host can change. This boundary cannot: product code stays in a codebase we run tests against, not in a vendor function.
 
+Ordinary recipe and category requests run with the signed-in user's JWT, so the `auth.uid()` policies actually execute. The service role bypasses RLS, so it is reserved for the few operations a user-scoped query cannot do. Account deletion is the obvious one: the API has to remove the auth user, the profile, the rows, and the objects, including after the session is no longer valid. A handler that opens the service role for a normal read has turned the safety net off, and review treats it that way.
+
 ### Our profile, keyed by the provider subject
 
 `auth.users` is not our user.
