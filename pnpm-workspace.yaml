@@ -1,0 +1,8 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Expo supports isolated node_modules from SDK 54, and some React Native
+# libraries still fail under isolation. Hoisting is the documented fallback
+# and matches the react-native-reusables template. See docs/ADR.md (ADR-007).
+nodeLinker: hoisted

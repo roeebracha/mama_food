@@ -1,0 +1,22 @@
+node_modules/
+.pnpm-store/
+dist/
+build/
+coverage/
+*.log
+*.tsbuildinfo
+
+.expo/
+.expo-shared/
+web-build/
+ios/
+android/
+
+# Secrets. Names live in .env.example. Values never land in git.
+.env
+.env.*
+!.env.example
+
+.DS_Store
+.turbo/
+.vercel/
