@@ -43,7 +43,7 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 ## Client boundary
 
 - The mobile app never calls a model provider, an AI SDK, or AI Gateway. Extraction is an async job. The app sends a job and reads status. See ADR-006 and ADR-016.
-- The extraction model id is `EXTRACTION_MODEL`. Do not hard-code a model in the request path. The eval script defaults are only for `pnpm --filter @mama/api eval`, and the photos stay out of git.
+- The extraction model id is `EXTRACTION_MODEL`. Do not hard-code a model in the request path. `pnpm --filter @mama/api eval` and `pnpm --filter @mama/api extract:one` may use the eval script's default ids only when that variable is empty. Real eval photos stay out of git. The JPEGs in `apps/api/src/eval/fixtures` are synthetic Hebrew cards, not photographs.
 - A `processing` extraction job that is at least 3 minutes old is failed the next time it is read. Gateway and model errors are logged and stored as one Hebrew sentence. `EXTRACTION_RATE_LIMIT` (default 10) and `EXTRACTION_RATE_WINDOW_SECONDS` (default 3600) cap jobs per user (ADR-020).
 - Supabase is Postgres + Auth + Storage only. No Edge Functions. Business logic belongs in `apps/api`. See ADR-004.
 - Ordinary API reads and writes use the user's JWT so RLS runs. The service role deletes the auth user and writes `extraction_jobs`. It does not read or write recipes (ADR-014, ADR-019).

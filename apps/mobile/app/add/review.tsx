@@ -28,16 +28,23 @@ export default function ReviewRecipeScreen() {
       return;
     }
     let cancelled = false;
-    void extractionService.get(jobId).then((job) => {
-      if (cancelled) {
-        return;
-      }
-      if (!job || job.status !== "done" || !job.result) {
-        setError("הטיוטה לא מוכנה. חזרו ובחרו תמונה מחדש.");
-        return;
-      }
-      setForm(formFromDraft(job.result));
-    });
+    void extractionService
+      .get(jobId)
+      .then((job) => {
+        if (cancelled) {
+          return;
+        }
+        if (!job || job.status !== "done" || !job.result) {
+          setError("הטיוטה לא מוכנה. חזרו ובחרו תמונה מחדש.");
+          return;
+        }
+        setForm(formFromDraft(job.result));
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError("הטיוטה לא מוכנה. חזרו ובחרו תמונה מחדש.");
+        }
+      });
     return () => {
       cancelled = true;
     };

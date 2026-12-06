@@ -4,7 +4,7 @@ import { bytesFromStorageDownload, RecipeImageReadError, type StorageReadFailure
 import { expireStuckProcessingJob } from "./extraction/stuck";
 import { jobFromRow, recipeFromEmbedded, type EmbeddedRecipeRow } from "./rows";
 import type { LibraryStore } from "./store";
-import { ownedUploadPath, pathBelongsToUser } from "./uploads";
+import { ownedUploadPath, pathBelongsToUser, publicStorageUrl } from "./uploads";
 
 const RECIPE_EMBED =
   "*, ingredients(*), steps(*), recipe_categories(category_id), recipe_images(id, path)";
@@ -268,7 +268,11 @@ export function createSupabaseStore(
       if (!data) {
         throw new Error("signed upload was empty");
       }
-      return { path: data.path, token: data.token, signedUrl: data.signedUrl };
+      return {
+        path: data.path,
+        token: data.token,
+        signedUrl: publicStorageUrl(data.signedUrl, process.env.SUPABASE_PUBLIC_URL),
+      };
     },
     async signRead(caller, path) {
       if (!pathBelongsToUser(caller.userId, path)) {
@@ -281,7 +285,7 @@ export function createSupabaseStore(
       if (!data?.signedUrl) {
         throw new Error("signed read was empty");
       }
-      return data.signedUrl;
+      return publicStorageUrl(data.signedUrl, process.env.SUPABASE_PUBLIC_URL);
     },
   };
 }

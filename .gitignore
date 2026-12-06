@@ -23,7 +23,12 @@ android/
 .vercel/
 
 # Recipe photos for the extraction eval. Roee adds these locally.
+# Synthetic fixtures under apps/api/src/eval/fixtures are committed on purpose.
 eval/photos/*
 !eval/photos/.gitkeep
 eval/expected/*
 !eval/expected/.gitkeep
+apps/api/eval/photos/*
+!apps/api/eval/photos/.gitkeep
+apps/api/eval/expected/*
+!apps/api/eval/expected/.gitkeep

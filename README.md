@@ -46,6 +46,18 @@ pnpm dev
 
 פותחים את האפליקציה ב-Expo Go ולוחצים "כניסת פיתוח".
 
+## פענוח תמונה
+
+המפתח של AI Gateway נכתב ב-`apps/api/.env.local` בשם `AI_GATEWAY_API_KEY`. הוא לא נכנס לגיט. `EXTRACTION_MODEL` באותו קובץ הוא מזהה המודל. הדוגמה היא `google/gemini-3.5-flash`. בלי ערך, עבודה מהטלפון נכשלת. הפקודה המקומית בלבד, `extract:one`, משתמשת באותו מזהה, ואם הוא ריק אז במזהה הראשון של סקריפט ההערכה.
+
+```sh
+pnpm --filter @mama/api extract:one -- src/eval/fixtures/shakshuka.jpg
+```
+
+שלוש תמונות סינתטיות של מתכונים בעברית נמצאות ב-`apps/api/src/eval/fixtures`. כדי ליצור אותן מחדש צריך פונט עברי במערכת, ואז `pnpm --filter @mama/api photos:synthetic`.
+
+בטלפון, `127.0.0.1` הוא הטלפון עצמו. ב-`apps/mobile/.env.local` מחליפים את כתובת ה-Supabase ואת `EXPO_PUBLIC_API_URL` בכתובת ה-LAN של המחשב. ב-`apps/api/.env.local` שמים את אותה כתובת של Supabase ב-`SUPABASE_PUBLIC_URL`, כדי שכתובת ההעלאה החתומה תצביע על המחשב. `SUPABASE_URL` של ה-API נשאר `http://127.0.0.1:54321`. השרת המקומי מאזין על `0.0.0.0`.
+
 ## Secrets
 
 Copy `.env.example` to `.env` and fill values locally. Do not commit `.env`. The service-role key and the AI Gateway key are server-only. The phone never calls a model.

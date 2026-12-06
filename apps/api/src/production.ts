@@ -24,6 +24,22 @@ async function verify(header: string | undefined): Promise<Caller | null> {
   return { userId: data.user.id, jwt: token };
 }
 
+// On Vercel, waitUntil extends the invocation until the worker finishes.
+// Off Vercel there is no request context, so waitUntil returns without holding
+// the promise. The local server stays up, and this reference is what lets the
+// job leave `queued`. See ADR-018.
+export function retainBackgroundWork(
+  task: Promise<unknown>,
+  keep: (promise: Promise<unknown>) => void = waitUntil,
+): void {
+  try {
+    keep(task);
+  } catch {
+    // No Vercel request context.
+  }
+  void task;
+}
+
 export function createProductionApp() {
   const store = createSupabaseStore(createServiceRoleDeleter());
   return createApp(store, verify, {
@@ -36,11 +52,7 @@ export function createProductionApp() {
         modelId: process.env.EXTRACTION_MODEL,
         callModel: callGatewayModel,
       });
-      try {
-        waitUntil(task);
-      } catch {
-        void task;
-      }
+      retainBackgroundWork(task);
     },
   });
 }

@@ -18,6 +18,7 @@ export default function ProcessingScreen() {
   const params = useLocalSearchParams<{ jobId: string }>();
   const jobId = Array.isArray(params.jobId) ? params.jobId[0] : params.jobId;
   const [job, setJob] = useState<ExtractionJob | null>(null);
+  const [problem, setProblem] = useState<"missing" | "retry" | null>(null);
 
   useEffect(() => {
     if (!jobId) {
@@ -25,11 +26,24 @@ export default function ProcessingScreen() {
     }
     let cancelled = false;
     const tick = () => {
-      void extractionService.get(jobId).then((next) => {
-        if (!cancelled) {
+      void extractionService
+        .get(jobId)
+        .then((next) => {
+          if (cancelled) {
+            return;
+          }
+          if (!next) {
+            setProblem("missing");
+            return;
+          }
+          setProblem(null);
           setJob(next);
-        }
-      });
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setProblem((current) => current ?? "retry");
+          }
+        });
     };
     tick();
     const timer = setInterval(tick, 300);
@@ -47,14 +61,16 @@ export default function ProcessingScreen() {
   }, [job?.status, jobId, router]);
 
   const status = job?.status ?? "queued";
+  const heading = problem === "missing" ? "הטיוטה לא נמצאה." : statusCopy[status];
+  const blocked = status === "failed" || problem === "missing";
 
   return (
     <>
       <Stack.Screen options={{ title: "מפענחים" }} />
       <View className="bg-background flex-1 items-center justify-center gap-4 px-8">
-        {status === "failed" ? null : <ActivityIndicator size="large" />}
+        {blocked ? null : <ActivityIndicator size="large" />}
         <Text className="text-center" variant="h3">
-          {statusCopy[status]}
+          {heading}
         </Text>
         {status === "failed" ? (
           <>
@@ -63,10 +79,22 @@ export default function ProcessingScreen() {
               <Text>נסו תמונה אחרת</Text>
             </Button>
           </>
+        ) : problem === "missing" ? (
+          <>
+            <Text className="text-muted-foreground text-center">חזרו ובחרו תמונה מחדש.</Text>
+            <Button onPress={() => router.back()} variant="secondary">
+              <Text>נסו תמונה אחרת</Text>
+            </Button>
+          </>
         ) : (
-          <Text className="text-muted-foreground text-center">
-            המסך מתעדכן לבד כשהטיוטה מוכנה. הפענוח רץ בשרת, לא בטלפון.
-          </Text>
+          <>
+            {problem === "retry" ? (
+              <Text className="text-muted-foreground text-center">החיבור נקטע. ממשיכים לנסות.</Text>
+            ) : null}
+            <Text className="text-muted-foreground text-center">
+              המסך מתעדכן לבד כשהטיוטה מוכנה. הפענוח רץ בשרת, לא בטלפון.
+            </Text>
+          </>
         )}
       </View>
     </>

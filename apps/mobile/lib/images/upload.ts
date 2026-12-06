@@ -2,8 +2,25 @@ import { apiJson } from "../api/library";
 
 export const IMAGE_MAX_WIDTH = 1600;
 export const IMAGE_JPEG_QUALITY = 0.7;
+/** Matches the recipe-images bucket cap in ADR-019. */
+export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+
+const COMPRESS_PASSES: { width: number; quality: number }[] = [
+  { width: IMAGE_MAX_WIDTH, quality: IMAGE_JPEG_QUALITY },
+  { width: 1280, quality: 0.6 },
+  { width: 1024, quality: 0.5 },
+  { width: 800, quality: 0.4 },
+];
 
 type UploadTicket = { path: string; signedUrl: string; token: string };
+
+async function defaultReadBytes(uri: string): Promise<ArrayBuffer> {
+  const response = await fetch(uri);
+  if (!response.ok) {
+    throw new Error("image-unreadable");
+  }
+  return response.arrayBuffer();
+}
 
 export async function compressForUpload(
   uri: string,
@@ -12,13 +29,20 @@ export async function compressForUpload(
     actions: { resize: { width: number } }[],
     options: { compress: number; format: "jpeg" },
   ) => Promise<{ uri: string }> = defaultManipulate,
+  readBytes: (uri: string) => Promise<ArrayBuffer> = defaultReadBytes,
 ): Promise<string> {
-  const result = await manipulate(
-    uri,
-    [{ resize: { width: IMAGE_MAX_WIDTH } }],
-    { compress: IMAGE_JPEG_QUALITY, format: "jpeg" },
-  );
-  return result.uri;
+  for (const pass of COMPRESS_PASSES) {
+    const result = await manipulate(
+      uri,
+      [{ resize: { width: pass.width } }],
+      { compress: pass.quality, format: "jpeg" },
+    );
+    const bytes = await readBytes(result.uri);
+    if (bytes.byteLength > 0 && bytes.byteLength <= IMAGE_MAX_BYTES) {
+      return result.uri;
+    }
+  }
+  throw new Error("image-too-large");
 }
 
 async function defaultManipulate(

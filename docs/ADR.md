@@ -437,6 +437,8 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 
 **Consequences.** The phone must be signed in and `EXPO_PUBLIC_API_URL` must be set for a photo to leave the device. Without those, the add flow keeps a local preview and a `users/local/...` path so the mock extraction still runs. Do not make the bucket public to simplify the image tag.
 
+**Update.** A signed upload or read URL is minted from `SUPABASE_URL`. When `SUPABASE_PUBLIC_URL` is set, the API rewrites only the protocol and host before the phone sees the URL. That is how a phone uploads to local Supabase. The rule is in ADR-018. Hosted projects leave `SUPABASE_PUBLIC_URL` empty.
+
 **Update.** The bucket allows `image/jpeg` only, at most 5 MiB (5242880 bytes). PNG and HEIC are not allowed: the phone converts them to JPEG before the PUT. See ADR-019, including why `20261206100000_recipe_images_bucket.sql` stays sorted before `save_recipe`.
 
 **Numbering.** This record and the recipe-write record were both drafted as ADR-015 on parallel branches. This one stayed 015. The recipe write is ADR-017. Do not renumber either.
@@ -456,6 +458,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 **Consequences.** The phone still does not import the AI SDK. A missing model id or a schema failure is a failed job with a Hebrew error, not a crash of the request that created the job. Photos for the eval are not committed.
 
 **Update.** The Hebrew sentence the cook sees is generic. The gateway message, the schema error, and a missing `EXTRACTION_MODEL` are logged on the server. A stuck `processing` job, a download that is not a missing object, and the per-user cap are ADR-020.
+
+**Update.** The prompt keeps the recipe's original language. It does not ask the model to translate into Hebrew. It asks for an ingredient list, quantities as numbers (חצי is 0.5, רבע is 0.25, a written fraction such as 1/2 is 0.5), singular units (גרם, קילוגרם, מיליליטר, ליטר, כפית, כף, כוס, יחידה), and ordered steps. `normalizeModelOutput` applies that mapping before `recipeDraftSchema`. A draft still fails closed when the shape is wrong. Unknown units are kept. Qualitative words such as קמצוץ become a note with a null quantity. `pnpm --filter @mama/api extract:one -- <photo>` calls the gateway for one local image. It reads `EXTRACTION_MODEL`, and only when that is empty it uses the first id in the eval default list. The request path still has no default. Synthetic Hebrew cards live in `apps/api/src/eval/fixtures`. Real eval photos stay gitignored.
 
 ---
 
@@ -482,6 +486,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 **Decision.** `pnpm dev` starts Dockerized Supabase, resets the database, and runs the API and Expo. The local config allows email and password. Google is not enabled there, and this file does not change the hosted project. `supabase/seed.sql` inserts one local user through `auth.users` and `auth.identities` so the profile triggers run, plus a few Hebrew recipes. The password is documented in the README. It is a local seed, not a hosted secret. The sign-in screen shows "כניסת פיתוח" only when `isDevLoginEnabled` is true: a dev build and a Supabase URL on localhost, loopback, or a private LAN address. A production build, and a dev build pointed at a hosted URL, do not get a working path.
 
 **Consequences.** Do not enable this button for a hosted project URL. Do not commit `.env.local`. Copy the anon and service-role values from `supabase status`.
+
+**Update.** The local API listens on `0.0.0.0` so a phone on the same network can open it. `HOST` overrides that. Production is the Vercel function, not `dev-server.ts`. `waitUntil` does not hold the worker promise when there is no Vercel request context, so `retainBackgroundWork` keeps that promise alive on the local server. Signed upload and read URLs are minted from `SUPABASE_URL`. On a phone, `127.0.0.1` is the phone, so a URL minted from loopback cannot receive the JPEG. `SUPABASE_PUBLIC_URL`, when set, replaces only the protocol and host of those signed URLs. Set it to the origin the phone uses for Supabase, for example `http://192.168.1.20:54321`. Leave it empty when `SUPABASE_URL` is already that origin, including a hosted project. The API process keeps talking to Supabase on loopback.
 
 ---
 
@@ -514,6 +520,8 @@ JPEG only. Not PNG, and not HEIC. `compressForUpload` asks `expo-image-manipulat
 **Numbering.** #13 and the `save_recipe` branch each appended a record called ADR-015. The merge kept the photo bucket as ADR-015 and numbered the recipe write ADR-017. That stands. Do not renumber them.
 
 **Consequences.** A user-JWT insert or update of `extraction_jobs` fails with `42501`. Do not switch recipe or category queries to the service role to match the job writer. Do not widen `allowed_mime_types` unless the phone starts uploading that type and the worker declares it. The 5 MiB cap is the bucket's, under the project cap in `supabase/config.jsonc`.
+
+**Update.** `compressForUpload` still starts at 1600 pixels and quality 0.7, from the original image. If that JPEG is larger than 5242880 bytes, it retries at 1280/0.6, then 1024/0.5, then 800/0.4. It does not upload a file that is still over the cap. The cook sees `התמונה גדולה מדי אחרי הכיווץ. נסו תמונה אחרת.`
 
 ---
 

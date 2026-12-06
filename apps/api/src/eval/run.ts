@@ -1,11 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { draftFromModel } from "../extraction/draft";
 import { extractWithUsage } from "../extraction/gateway";
+import { evalModelList } from "./models";
+import { mediaTypeForPhoto } from "./photo-file";
 import { scoreExtraction, type ExpectedRecipe } from "./score";
-
-const DEFAULT_MODELS = ["google/gemini-3.5-flash", "openai/gpt-4.1", "anthropic/claude-haiku-4.5"];
 
 const imageExt = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 
@@ -19,10 +20,7 @@ async function readExpected(file: string): Promise<ExpectedRecipe | null> {
 
 async function main() {
   const dir = process.env.EXTRACTION_EVAL_DIR ?? "eval/photos";
-  const models = (process.env.EXTRACTION_EVAL_MODELS ?? DEFAULT_MODELS.join(","))
-    .split(",")
-    .map((model) => model.trim())
-    .filter((model) => model.length > 0);
+  const models = evalModelList(process.env.EXTRACTION_EVAL_MODELS);
   let names: string[];
   try {
     names = (await readdir(dir)).filter((name) => imageExt.has(path.extname(name).toLowerCase()));
@@ -39,8 +37,7 @@ async function main() {
   const rows: unknown[] = [];
   for (const name of names) {
     const bytes = new Uint8Array(await readFile(path.join(dir, name)));
-    const ext = path.extname(name).toLowerCase();
-    const mediaType = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+    const mediaType = mediaTypeForPhoto(name);
     const expectedPath = path.join(path.dirname(dir), "expected", `${path.parse(name).name}.json`);
     const expected = await readExpected(expectedPath);
     for (const modelId of models) {
@@ -79,4 +76,6 @@ async function main() {
   console.log(JSON.stringify({ models, rows }, null, 2));
 }
 
-void main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  void main();
+}
