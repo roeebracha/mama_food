@@ -411,11 +411,23 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 - The API checks the bearer token with Supabase Auth, then opens a supabase-js client that sends that same JWT on every query. RLS applies. The service-role key is read in one function, `createServiceRoleDeleter`, and the only call is `auth.admin.deleteUser`. Deleting the auth user cascades the profile and the rows that hang off it.
 - SQL primary keys are uuids. The API assigns them on write and returns the stored recipe. Prefixed client ids are not written to Postgres.
 - `extraction_jobs.source_path` is one path. Starting a job accepts exactly one image ref. The job stays `queued` until the extraction worker exists.
-- Saving a recipe is an upsert of the recipe row followed by a replace of its children. A retry heals a partial write. It is not one database transaction.
+- Saving a recipe goes through `public.save_recipe` in one transaction. See ADR-015.
 - `POST /v1/bootstrap` inserts the starter categories from `starterCategories` and does nothing when the account already has categories.
 - `EXPO_PUBLIC_API_URL` empty means the phone keeps the in-memory fixtures. Setting it switches `LibraryProvider` to the HTTP client.
 
 **Consequences.** A handler test uses an in-memory store keyed by user id, so it can show that user B does not see user A's rows without a database. The Supabase adapter is the production store. Do not add a second path that queries with the service role for ordinary reads.
+
+---
+
+## ADR-015 — A recipe write is one database function
+
+**Status:** Accepted.
+
+**Context.** Saving a recipe means the recipe row plus its ingredients, steps, categories, and images. The first API did that as several PostgREST requests. PostgREST does not offer a transaction across requests. A failed ingredient insert left a recipe with the wrong children until a later save happened to retry.
+
+**Decision.** `public.save_recipe(p_recipe jsonb)` upserts the recipe and replaces its children in one transaction. It is `security invoker` with `search_path = ''`, so RLS still applies. `user_id` is `(select auth.uid())`, never a field from the payload. If a category id is not owned by the caller, the function raises SQLSTATE `UCATG` and the API returns 400. Execute is granted to `authenticated` only. Listing and reading a recipe is one embedded select, not one query per child table.
+
+**Consequences.** A check failure, such as a negative quantity, rolls the whole save back. The previous children stay. Do not add a second write path that updates those tables one request at a time.
 
 ---
 
@@ -437,3 +449,4 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 | 012 | Google sign-in only for now; the auth port can add Apple before a public iOS release |
 | 013 | Profile row from an auth trigger; starter categories from the API |
 | 014 | The API queries Postgres with the user JWT; the service role only deletes the auth user |
+| 015 | Recipe writes go through `save_recipe` in one transaction |
