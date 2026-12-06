@@ -1,7 +1,7 @@
 import type { SignInParams } from "@react-native-google-signin/google-signin";
 import { Platform } from "react-native";
 
-import { createNonce } from "./nonce";
+import { createNonce, hashNonceWithExpo } from "./nonce";
 import type { IdTokenProvider } from "./session";
 
 type GoogleSignInOptions = SignInParams & { nonce?: string };
@@ -47,5 +47,5 @@ export function createGoogleIdTokenProvider(): IdTokenProvider {
 
 export async function newNonce(): Promise<{ raw: string; hashed: string }> {
   const { getRandomBytesAsync } = await import("expo-crypto");
-  return createNonce(await getRandomBytesAsync(32));
+  return createNonce(await getRandomBytesAsync(32), hashNonceWithExpo);
 }

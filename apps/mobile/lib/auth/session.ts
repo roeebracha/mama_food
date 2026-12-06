@@ -44,13 +44,16 @@ export async function establishSession(
   exchange: (input: {
     provider: AuthProviderName;
     token: string;
-    nonce?: string;
+    nonce: string;
   }) => Promise<{ userId: string }>,
 ): Promise<{ userId: string }> {
   const result = await provider.signIn({ rawNonce: nonce.raw, hashedNonce: nonce.hashed });
+  if (!idTokenHasNonce(result.idToken)) {
+    throw new Error("nonce-missing");
+  }
   return exchange({
     provider: provider.name,
     token: result.idToken,
-    nonce: idTokenHasNonce(result.idToken) ? nonce.raw : undefined,
+    nonce: nonce.raw,
   });
 }

@@ -44,17 +44,15 @@ describe("establishSession", () => {
     });
   });
 
-  it("omits the nonce when Google did not embed one", async () => {
+  it("fails when Google did not embed a nonce", async () => {
     const provider: IdTokenProvider = {
       name: "google",
       signIn: vi.fn(async () => ({ idToken: token({ email: "a@b.c" }) })),
     };
     const exchange = vi.fn(async () => ({ userId: "user-1" }));
-    await establishSession(provider, { raw: "raw-nonce", hashed: "hashed" }, exchange);
-    expect(exchange).toHaveBeenCalledWith({
-      provider: "google",
-      token: expect.any(String),
-      nonce: undefined,
-    });
+    await expect(
+      establishSession(provider, { raw: "raw-nonce", hashed: "hashed" }, exchange),
+    ).rejects.toThrow("nonce-missing");
+    expect(exchange).not.toHaveBeenCalled();
   });
 });
