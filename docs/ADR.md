@@ -381,7 +381,7 @@ Before a public iOS release, Guideline 4.8 may require Sign in with Apple alongs
 
 **Consequences.** `.env.example` will list empty Google client ID names when the mobile auth PR adds them. No client ID is committed. The session code must not branch on the string `google` except inside the Google adapter.
 
-**Update.** Nonce checks are required. The raw nonce is random bytes, and the value given to Google is the SHA-256 hex of that raw string. Production hashes with `expo-crypto`. Tests inject a hasher (`node:crypto`) so they do not load the native module. Supabase compares that same hex to the nonce claim, so `signInWithIdToken` receives the raw nonce. If the ID token has no nonce claim, sign-in throws `nonce-missing` and the phone shows an error. The token is not sent without a nonce. Skipping nonce checks in the Supabase dashboard is not allowed unless a new ADR says so.
+**Update.** Nonce checks are required. The raw nonce is random bytes, and the value given to Google is the SHA-256 hex of that raw string. Production hashes with `expo-crypto`. Tests inject a hasher (`node:crypto`) so they do not load the native module. Supabase compares that same hex to the nonce claim, so `signInWithIdToken` receives the raw nonce. If the ID token has no nonce claim, sign-in throws `nonce-missing` and the token is not sent. The screen shows one Hebrew sentence for every failure. The code is passed to `console.warn` only when it is a short identifier, never a token or the raw nonce. Skipping nonce checks in the Supabase dashboard is not allowed unless a new ADR says so.
 
 ---
 
