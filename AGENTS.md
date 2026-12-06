@@ -36,7 +36,7 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 
 - Secrets live in environment variables only.
 - Commit `.env.example` with empty values. Never commit `.env` or a real key, URL of a live project, or connection string.
-- `EXPO_PUBLIC_*` is compiled into the mobile binary. Allowed there: the Supabase URL, the anon key, the API base URL, and the Google client IDs. Those are public identifiers. They are still not committed with a real value.
+- `EXPO_PUBLIC_*` is compiled into the mobile binary. Allowed there: the Supabase URL, the anon key, the API base URL, the Google client IDs, and `EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED` (`true` or empty). Those are public identifiers. They are still not committed with a real value.
 - `SUPABASE_URL` and `SUPABASE_ANON_KEY` are the same project values, read by `apps/api`. The API does not read `EXPO_PUBLIC_*`.
 - `SUPABASE_SERVICE_ROLE_KEY` and `AI_GATEWAY_API_KEY` are read by `apps/api` only. Do not import them from `apps/mobile`.
 
@@ -50,7 +50,7 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 - A recipe save calls `public.save_recipe` once. Do not write the child tables as separate requests (ADR-017). A category delete that hits foreign key `23503` is "in use".
 - The Vercel project uses the repository root. `api/index.ts` is the function and it delegates to `apps/api`.
 - Persist storage paths, not full image URLs. The bucket `recipe-images` is private, JPEG only, at most 5 MiB. Paths are `users/{uid}/...` (ADR-015, ADR-019).
-- The current sign-in provider is Google only. Keep a provider port so Sign in with Apple can be added before a public iOS release (ADR-012). Do not hard-code Google outside that adapter.
+- Sign-in providers are Google, and Sign in with Apple on iOS when `EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED` is `true` (ADR-012, ADR-022). The Apple button stays hidden until that flag is set, including on Android. Do not hard-code a provider outside its adapter.
 - Google sign-in always sends a nonce. The hashed nonce is the OAuth `nonce` parameter on the authorization-code request. The native Google Sign-In module does not forward a nonce, so do not use it for this. Hash the raw nonce with SHA-256 hex. If the ID token's nonce claim is not that hash, fail the sign-in. Do not skip nonce checks in Supabase unless a new ADR says so.
 - The dev sign-in button is gated by `isDevLoginEnabled` (ADR-018). It stays off in production and when the Supabase URL is not local. A private LAN address counts as local in a dev build, which is how `pnpm dev:phone` signs in. Do not point it at the hosted project. `pnpm dev` keeps Expo in the foreground. Phone mode sets the Expo URLs for that run and does not edit `.env.local`.
 - A profile row is created by the auth trigger (`id` = `auth.users.id`). An authenticated user may update only `display_name` (ADR-013). Starter categories are inserted by `apps/api` at signup, not by SQL.

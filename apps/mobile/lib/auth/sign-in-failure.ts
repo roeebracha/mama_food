@@ -1,11 +1,13 @@
 export const GOOGLE_SIGN_IN_FAILURE_MESSAGE = "ההתחברות עם גוגל נכשלה. נסו שוב.";
+export const APPLE_SIGN_IN_FAILURE_MESSAGE = "ההתחברות עם Apple נכשלה. נסו שוב.";
 export const DEV_SIGN_IN_FAILURE_MESSAGE = "כניסת הפיתוח נכשלה. נסו שוב.";
 export const SESSION_EXPIRED_MESSAGE = "פג תוקף ההתחברות. התחברו שוב.";
 
-export type SignInKind = "google" | "dev";
+export type SignInKind = "google" | "apple" | "dev";
 
 const FAILURE_MESSAGE: Record<SignInKind, string> = {
   google: GOOGLE_SIGN_IN_FAILURE_MESSAGE,
+  apple: APPLE_SIGN_IN_FAILURE_MESSAGE,
   dev: DEV_SIGN_IN_FAILURE_MESSAGE,
 };
 

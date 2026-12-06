@@ -1,3 +1,4 @@
+import { appleAuthConfigured, createAppleIdTokenProvider } from "@/lib/auth/apple";
 import { getSupabase, supabasePublicConfig } from "@/lib/auth/client";
 import { signInWithLocalDev } from "@/lib/auth/dev-login";
 import { createGoogleIdTokenProvider, googleAuthConfigured, newNonce } from "@/lib/auth/google";
@@ -6,14 +7,35 @@ import {
   initialAuthState,
   reduceAuth,
   type AuthState,
+  type IdTokenProvider,
 } from "@/lib/auth/session";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
 
 type AuthContextValue = AuthState & {
   signIn: () => Promise<void>;
+  signInApple: () => Promise<void>;
   signInDev: () => Promise<void>;
   signOut: () => Promise<void>;
 };
+
+async function exchangeIdToken(
+  supabase: SupabaseClient,
+  provider: IdTokenProvider,
+): Promise<void> {
+  const nonce = await newNonce();
+  await establishSession(provider, nonce, async (input) => {
+    const { data, error } = await supabase.auth.signInWithIdToken({
+      provider: input.provider,
+      token: input.token,
+      nonce: input.nonce,
+    });
+    if (error || !data.user) {
+      throw error ?? new Error("sign-in-failed");
+    }
+    return { userId: data.user.id };
+  });
+}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -54,18 +76,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!supabase || !googleAuthConfigured()) {
           throw new Error("missing-google-config");
         }
-        const nonce = await newNonce();
-        await establishSession(createGoogleIdTokenProvider(), nonce, async (input) => {
-          const { data, error } = await supabase.auth.signInWithIdToken({
-            provider: input.provider,
-            token: input.token,
-            nonce: input.nonce,
-          });
-          if (error || !data.user) {
-            throw error ?? new Error("sign-in-failed");
-          }
-          return { userId: data.user.id };
-        });
+        await exchangeIdToken(supabase, createGoogleIdTokenProvider());
+      },
+      signInApple: async () => {
+        const supabase = getSupabase();
+        if (!supabase || !appleAuthConfigured()) {
+          throw new Error("missing-apple-config");
+        }
+        await exchangeIdToken(supabase, createAppleIdTokenProvider());
       },
       signInDev: async () => {
         const supabase = getSupabase();
