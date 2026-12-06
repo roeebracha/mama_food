@@ -20,6 +20,11 @@ export type ReviewForm = {
   categoryId: string | null;
   notes: string;
   servings: string;
+  /** Minutes, as typed. Empty means unknown. */
+  prepTime: string;
+  /** Minutes, as typed. Empty means unknown. */
+  cookTime: string;
+  tags: string[];
   ingredients: IngredientForm[];
   steps: StepForm[];
   sourceType: SourceType;
@@ -40,6 +45,9 @@ export function formFromDraft(draft: RecipeDraft): ReviewForm {
     categoryId: draft.categoryIds[0] ?? null,
     notes: draft.notes ?? "",
     servings: draft.servings === null ? "" : String(draft.servings),
+    prepTime: draft.prepTimeMinutes === null ? "" : String(draft.prepTimeMinutes),
+    cookTime: draft.cookTimeMinutes === null ? "" : String(draft.cookTimeMinutes),
+    tags: [...draft.tags],
     ingredients: draft.ingredients.map((ingredient) => ({
       id: ingredient.id,
       quantity: ingredient.quantity === null ? "" : String(ingredient.quantity),
@@ -65,6 +73,32 @@ function parseOptionalNumber(raw: string): { ok: true; value: number | null } | 
     return { ok: false };
   }
   return { ok: true, value };
+}
+
+/** Empty, or a non-negative whole number of minutes. Decimals are rejected. */
+function parseOptionalMinutes(raw: string): { ok: true; value: number | null } | { ok: false } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: true, value: null };
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return { ok: false };
+  }
+  return { ok: true, value: Number(trimmed) };
+}
+
+function normalizeTags(tags: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const tag of tags) {
+    const trimmed = tag.trim();
+    if (!trimmed || seen.has(trimmed)) {
+      continue;
+    }
+    seen.add(trimmed);
+    unique.push(trimmed);
+  }
+  return unique;
 }
 
 export function recipeFromForm(
@@ -121,16 +155,25 @@ export function recipeFromForm(
     return { ok: false, error: "מספר המנות צריך להיות לפחות 1, או להישאר ריק." };
   }
 
+  const prepTime = parseOptionalMinutes(form.prepTime);
+  if (!prepTime.ok) {
+    return { ok: false, error: "זמן ההכנה צריך להיות מספר שלם של דקות, או להישאר ריק." };
+  }
+  const cookTime = parseOptionalMinutes(form.cookTime);
+  if (!cookTime.ok) {
+    return { ok: false, error: "זמן הבישול צריך להיות מספר שלם של דקות, או להישאר ריק." };
+  }
+
   const parsed = recipeSchema.safeParse({
     id,
     title,
     ingredients,
     steps,
     servings: servings.value,
-    prepTimeMinutes: null,
-    cookTimeMinutes: null,
+    prepTimeMinutes: prepTime.value,
+    cookTimeMinutes: cookTime.value,
     categoryIds: [form.categoryId],
-    tags: [],
+    tags: normalizeTags(form.tags),
     sourceType: form.sourceType,
     originalImages: form.images,
     notes: form.notes.trim() || null,

@@ -90,6 +90,33 @@ export default function ReviewRecipeScreen() {
             value={form.servings}
           />
         </Field>
+        <View className="flex-row gap-2">
+          <View className="flex-1">
+            <Field label="הכנה (דקות)">
+              <Input
+                keyboardType="number-pad"
+                onChangeText={(prepTime) => update({ prepTime })}
+                value={form.prepTime}
+              />
+            </Field>
+          </View>
+          <View className="flex-1">
+            <Field label="בישול (דקות)">
+              <Input
+                keyboardType="number-pad"
+                onChangeText={(cookTime) => update({ cookTime })}
+                value={form.cookTime}
+              />
+            </Field>
+          </View>
+        </View>
+        <Field label="תגיות">
+          <Input
+            onChangeText={(value) => update({ tags: value.split(",") })}
+            placeholder="מופרדות בפסיק"
+            value={form.tags.join(",")}
+          />
+        </Field>
         <Field label="הערה">
           <Input onChangeText={(notes) => update({ notes })} value={form.notes} />
         </Field>
