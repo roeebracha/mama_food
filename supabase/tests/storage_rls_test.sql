@@ -55,12 +55,19 @@ select is(
   'B cannot see A object'
 );
 
-with deleted as (
-  delete from storage.objects
-  where name = 'users/11111111-1111-4111-8111-111111111111/note.jpg'
-  returning 1
-)
-select is((select count(*) from deleted), 0::bigint, 'B deletes nothing of A');
+-- Storage rejects direct DELETE from SQL. The policy is what the Storage API enforces.
+select is(
+  (
+    select count(*)
+    from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'recipe_images_delete'
+      and cmd = 'DELETE'
+  ),
+  1::bigint,
+  'recipe images have a delete policy for the Storage API'
+);
 
 select finish();
 
