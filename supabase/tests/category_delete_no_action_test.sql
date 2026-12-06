@@ -59,6 +59,34 @@ select is(
   'an unused category can be deleted'
 );
 
+reset role;
+
+select lives_ok(
+  $$ delete from auth.users where id = '11111111-1111-4111-8111-111111111111' $$,
+  'deleting the auth user succeeds while a recipe still uses a category'
+);
+
+select is(
+  (select count(*) from public.profiles where id = '11111111-1111-4111-8111-111111111111'),
+  0::bigint,
+  'the profile is gone'
+);
+select is(
+  (select count(*) from public.categories where user_id = '11111111-1111-4111-8111-111111111111'),
+  0::bigint,
+  'the categories are gone'
+);
+select is(
+  (select count(*) from public.recipes where user_id = '11111111-1111-4111-8111-111111111111'),
+  0::bigint,
+  'the recipes are gone'
+);
+select is(
+  (select count(*) from public.recipe_categories where recipe_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+  0::bigint,
+  'the recipe category links are gone'
+);
+
 select finish();
 
 rollback;

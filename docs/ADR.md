@@ -400,7 +400,7 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 
 **Consequences.** Deleting the auth user cascades to the profile, recipes, and categories. Signup bootstrap must be safe to call twice: if the shelves already exist, it does not insert them again.
 
-**Update.** An authenticated user may update only `display_name` on their own profile. `provider`, `provider_subject`, and `id` are written by the security-definer triggers, not by the user. There is no insert or delete grant for `authenticated`. Account deletion still goes through the service role, which deletes `auth.users` and cascades. `recipe_categories.category_id` is `ON DELETE RESTRICT`, so a category that still labels a recipe cannot be deleted. Deleting the recipe still cascades the join row.
+**Update.** An authenticated user may update only `display_name` on their own profile. `provider`, `provider_subject`, and `id` are written by the security-definer triggers, not by the user. There is no insert or delete grant for `authenticated`. Account deletion still goes through the service role, which deletes `auth.users` and cascades. `recipe_categories.category_id` is `ON DELETE NO ACTION`. A direct delete of a category that still labels a recipe fails. `NO ACTION` is checked at the end of the statement, so deleting the auth user can cascade the profile, the recipes, and the join rows before the check. `RESTRICT` was rejected because it fires immediately and blocks that cascade. Deleting the recipe still cascades the join row.
 
 ---
 
