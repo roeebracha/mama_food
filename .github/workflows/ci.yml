@@ -51,6 +51,20 @@ jobs:
 
       - name: Start local Supabase
         run: |
+          free_supabase_ports() {
+            supabase stop --no-backup || true
+            ids="$(docker ps -aq --filter name=supabase_ || true)"
+            if [ -n "$ids" ]; then
+              docker rm -f $ids || true
+            fi
+            if ! command -v fuser >/dev/null; then
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq psmisc
+            fi
+            for port in 54321 54322 54323 54324 54327; do
+              sudo fuser -k "${port}/tcp" || true
+            done
+          }
           ok=0
           for attempt in 1 2 3; do
             if supabase start; then
@@ -58,8 +72,8 @@ jobs:
               break
             fi
             echo "supabase start failed (attempt ${attempt})"
-            supabase stop --no-backup || true
-            sleep 5
+            free_supabase_ports
+            sleep 3
           done
           test "$ok" = 1
 
