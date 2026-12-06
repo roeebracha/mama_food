@@ -1,6 +1,9 @@
 import { useLibrary } from "@/components/library-provider";
 import { Text } from "@/components/ui/text";
+import { apiBaseUrl } from "@/lib/api/library";
+import { getSupabase } from "@/lib/auth/client";
 import { extractionService } from "@/lib/extraction/service";
+import { compressForUpload, uploadJpeg } from "@/lib/images/upload";
 import { createId } from "@/lib/ids";
 import type { ExtractableSourceType } from "@mama/shared";
 import * as ImagePicker from "expo-image-picker";
@@ -73,8 +76,14 @@ export default function AddRecipeScreen() {
         return;
       }
       const imageId = createId("img");
-      const path = `users/demo/imports/${imageId}.jpg`;
-      rememberPreview(path, asset.uri);
+      const compressedUri = await compressForUpload(asset.uri);
+      const session = (await getSupabase()?.auth.getSession())?.data.session;
+      let path = `users/local/${imageId}.jpg`;
+      if (apiBaseUrl() && session) {
+        const bytes = await (await fetch(compressedUri)).arrayBuffer();
+        path = await uploadJpeg({ token: session.access_token, bytes });
+      }
+      rememberPreview(path, compressedUri);
       const job = await extractionService.start({
         sourceType: choice.sourceType,
         imageRefs: [{ id: imageId, path }],

@@ -411,7 +411,7 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 - The API checks the bearer token with Supabase Auth, then opens a supabase-js client that sends that same JWT on every query. RLS applies. The service-role key is read in one function, `createServiceRoleDeleter`, and the only call is `auth.admin.deleteUser`. Deleting the auth user cascades the profile and the rows that hang off it.
 - SQL primary keys are uuids. The API assigns them on write and returns the stored recipe. Prefixed client ids are not written to Postgres.
 - `extraction_jobs.source_path` is one path. Starting a job accepts exactly one image ref. The job stays `queued` until the extraction worker exists.
-- Saving a recipe goes through `public.save_recipe` in one transaction. See ADR-015.
+- Saving a recipe goes through `public.save_recipe` in one transaction. See ADR-016.
 - `POST /v1/bootstrap` inserts the starter categories from `starterCategories` and does nothing when the account already has categories.
 - `EXPO_PUBLIC_API_URL` empty means the phone keeps the in-memory fixtures. Setting it switches `LibraryProvider` to the HTTP client.
 
@@ -419,7 +419,19 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 
 ---
 
-## ADR-015 — A recipe write is one database function
+## ADR-015 — Recipe photos live in a private bucket
+
+**Status:** Accepted.
+
+**Context.** A recipe photo is personal. A public bucket URL would keep working after we rotate nothing, and it would be shareable by anyone who saw the JSON. ADR-004 already says we store a storage path, not a URL.
+
+**Decision.** The `recipe-images` bucket is private. Every object path is `users/{uid}/...`. Storage RLS allows select, insert, update, and delete only when the second folder equals `(select auth.uid())`. The API mints the path itself and returns a signed upload URL created with the user's JWT. The phone compresses to a JPEG at most 1600 pixels wide before that upload. A signed read URL is also minted by the API, and only when the path belongs to the caller. `recipe_images.path` stores that path.
+
+**Consequences.** The phone must be signed in and `EXPO_PUBLIC_API_URL` must be set for a photo to leave the device. Without those, the add flow keeps a local preview and a `users/local/...` path so the mock extraction still runs. Do not make the bucket public to simplify the image tag.
+
+---
+
+## ADR-016 — A recipe write is one database function
 
 **Status:** Accepted.
 
@@ -449,4 +461,5 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 | 012 | Google sign-in only for now; the auth port can add Apple before a public iOS release |
 | 013 | Profile row from an auth trigger; starter categories from the API |
 | 014 | The API queries Postgres with the user JWT; the service role only deletes the auth user |
-| 015 | Recipe writes go through `save_recipe` in one transaction |
+| 015 | Recipe photos are a private bucket at `users/{uid}/...`; the API mints signed URLs |
+| 016 | Recipe writes go through `save_recipe` in one transaction |

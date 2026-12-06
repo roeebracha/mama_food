@@ -25,4 +25,6 @@ export type LibraryStore = {
   ): Promise<ExtractionJob>;
   getJob(caller: Caller, id: string): Promise<ExtractionJob | null>;
   deleteAccount(caller: Caller): Promise<void>;
+  createUpload(caller: Caller): Promise<{ path: string; token: string; signedUrl: string }>;
+  signRead(caller: Caller, path: string): Promise<string | "forbidden">;
 };

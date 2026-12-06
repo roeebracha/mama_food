@@ -1,6 +1,7 @@
 import { extractionJobSchema, type Category, type ExtractionJob, type Recipe } from "@mama/shared";
 
 import type { LibraryStore } from "./store";
+import { ownedUploadPath, pathBelongsToUser } from "./uploads";
 
 type Bucket = {
   categories: Category[];
@@ -120,6 +121,16 @@ export function createMemoryStore(): LibraryStore {
     },
     async deleteAccount(caller) {
       users.delete(caller.userId);
+    },
+    async createUpload(caller) {
+      const path = ownedUploadPath(caller.userId);
+      return { path, token: "memory-token", signedUrl: `https://upload.example.test/${path}` };
+    },
+    async signRead(caller, path) {
+      if (!pathBelongsToUser(caller.userId, path)) {
+        return "forbidden";
+      }
+      return `https://read.example.test/${path}`;
     },
   };
 }

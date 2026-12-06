@@ -162,6 +162,27 @@ describe("api handlers", () => {
     expect(hidden.status).toBe(404);
   });
 
+  it("issues an upload under the caller and refuses another user's path", async () => {
+    const app = createApp(createMemoryStore(), verify);
+    const created = await app.request("/v1/uploads", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a" },
+    });
+    expect(created.status).toBe(201);
+    const upload = (await created.json()) as { path: string; signedUrl: string };
+    expect(upload.path.startsWith("users/user-a/")).toBe(true);
+
+    const allowed = await app.request(`/v1/images?path=${encodeURIComponent(upload.path)}`, {
+      headers: { authorization: "Bearer token-a" },
+    });
+    expect(allowed.status).toBe(200);
+
+    const denied = await app.request(`/v1/images?path=${encodeURIComponent(upload.path)}`, {
+      headers: { authorization: "Bearer token-b" },
+    });
+    expect(denied.status).toBe(403);
+  });
+
   it("deletes the account through the admin port", async () => {
     const store = createMemoryStore();
     const app = createApp(store, verify);

@@ -40,6 +40,7 @@ jobs:
   db:
     name: pgtap
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -49,11 +50,14 @@ jobs:
         with:
           version: 3.5.0
 
+      # pgTAP connects to Postgres. The full stack asks for about 7GB and has been
+      # killing the runner before this step can upload logs.
       - name: Start local Supabase
         run: |
+          exclude=realtime,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
           ok=0
-          for attempt in 1 2 3; do
-            if supabase start; then
+          for attempt in 1 2; do
+            if supabase start --exclude "$exclude"; then
               ok=1
               break
             fi
