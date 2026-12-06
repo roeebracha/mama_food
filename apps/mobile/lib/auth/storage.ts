@@ -14,3 +14,11 @@ export function splitSecureValue(value: string, size = CHUNK): string[] {
 export function joinSecureValue(parts: readonly string[]): string {
   return parts.join("");
 }
+
+/** Indexes of chunks a shorter write must delete so an old tail is not left behind. */
+export function surplusChunkIndexes(previousCount: number, nextCount: number): number[] {
+  if (!Number.isInteger(previousCount) || previousCount <= nextCount || previousCount < 0) {
+    return [];
+  }
+  return Array.from({ length: previousCount - nextCount }, (_, index) => nextCount + index);
+}

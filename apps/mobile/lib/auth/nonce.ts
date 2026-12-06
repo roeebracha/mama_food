@@ -33,17 +33,22 @@ export async function hashNonceWithExpo(raw: string): Promise<string> {
   });
 }
 
-export function idTokenHasNonce(idToken: string): boolean {
+/** The nonce claim, or null when the token has none or cannot be read. */
+export function idTokenNonce(idToken: string): string | null {
   const payload = idToken.split(".")[1];
   if (!payload) {
-    return false;
+    return null;
   }
   try {
     const json = JSON.parse(base64UrlToString(payload)) as { nonce?: unknown };
-    return typeof json.nonce === "string" && json.nonce.length > 0;
+    return typeof json.nonce === "string" && json.nonce.length > 0 ? json.nonce : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function idTokenHasNonce(idToken: string): boolean {
+  return idTokenNonce(idToken) !== null;
 }
 
 function base64UrlToString(value: string): string {

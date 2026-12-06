@@ -1,8 +1,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import * as SecureStore from "expo-secure-store";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 
-import { joinSecureValue, splitSecureValue } from "./storage";
+import { bindAuthAutoRefresh } from "./auto-refresh";
+import { joinSecureValue, splitSecureValue, surplusChunkIndexes } from "./storage";
 
 export function supabasePublicConfig(): { url: string; anonKey: string } | null {
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -39,9 +40,15 @@ const authStorage = {
       }
       return;
     }
+    const previous = Number((await SecureStore.getItemAsync(`${key}.n`)) ?? "0");
     const parts = splitSecureValue(value);
     await SecureStore.setItemAsync(`${key}.n`, String(parts.length));
     await Promise.all(parts.map((part, index) => SecureStore.setItemAsync(`${key}.${index}`, part)));
+    await Promise.all(
+      surplusChunkIndexes(previous, parts.length).map((index) =>
+        SecureStore.deleteItemAsync(`${key}.${index}`),
+      ),
+    );
   },
   async removeItem(key: string): Promise<void> {
     if (Platform.OS === "web") {
@@ -74,6 +81,7 @@ export function getSupabase(): SupabaseClient | null {
         detectSessionInUrl: false,
       },
     });
+    bindAuthAutoRefresh(AppState, client.auth);
   }
   return client;
 }

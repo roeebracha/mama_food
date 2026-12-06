@@ -34,4 +34,32 @@ describe("api extraction service", () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
+
+  it("refreshes once on 401 and signs out when the new token is rejected", async () => {
+    vi.stubEnv("EXPO_PUBLIC_API_URL", "https://api.example.test");
+    const tokens: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const header = new Headers(init?.headers).get("authorization") ?? "";
+        tokens.push(header);
+        return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+      }),
+    );
+    const end = vi.fn(async () => undefined);
+    const service = createApiExtractionService(async () => "stale", {
+      refresh: async () => "fresh",
+      end,
+    });
+    await expect(
+      service.start({
+        sourceType: "photo",
+        imageRefs: [{ id: "img", path: "users/user-a/note.jpg" }],
+      }),
+    ).rejects.toThrow("signed-out");
+    expect(tokens).toEqual(["Bearer stale", "Bearer fresh"]);
+    expect(end).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
 });

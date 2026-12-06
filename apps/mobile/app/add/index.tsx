@@ -1,7 +1,8 @@
 import { useLibrary } from "@/components/library-provider";
 import { Text } from "@/components/ui/text";
 import { apiBaseUrl } from "@/lib/api/library";
-import { getSupabase } from "@/lib/auth/client";
+import { runWithLiveSession } from "@/lib/auth/live-session";
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/auth/sign-in-failure";
 import { extractionService } from "@/lib/extraction/service";
 import { compressForUpload, uploadJpeg } from "@/lib/images/upload";
 import { createId } from "@/lib/ids";
@@ -77,11 +78,15 @@ export default function AddRecipeScreen() {
       }
       const imageId = createId("img");
       const compressedUri = await compressForUpload(asset.uri);
-      const session = (await getSupabase()?.auth.getSession())?.data.session;
       let path = `users/local/${imageId}.jpg`;
-      if (apiBaseUrl() && session) {
+      if (apiBaseUrl()) {
         const bytes = await (await fetch(compressedUri)).arrayBuffer();
-        path = await uploadJpeg({ token: session.access_token, bytes });
+        const uploaded = await runWithLiveSession((token) => uploadJpeg({ token, bytes }));
+        if (!uploaded) {
+          setError(SESSION_EXPIRED_MESSAGE);
+          return;
+        }
+        path = uploaded;
       }
       rememberPreview(path, compressedUri);
       const job = await extractionService.start({

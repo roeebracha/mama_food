@@ -1,48 +1,37 @@
-import type { SignInParams } from "@react-native-google-signin/google-signin";
 import { Platform } from "react-native";
 
+import {
+  buildGoogleIdTokenProvider,
+  googleClientsConfigured,
+  googlePlatform,
+  type GoogleClientEnv,
+} from "./google-flow";
 import { createNonce, hashNonceWithExpo } from "./nonce";
 import type { IdTokenProvider } from "./session";
 
-type GoogleSignInOptions = SignInParams & { nonce?: string };
-
-function requiredEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(`missing ${name}`);
-  }
-  return value;
+function readGoogleEnv(): GoogleClientEnv {
+  return {
+    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  };
 }
 
 export function googleAuthConfigured(): boolean {
-  return Boolean(process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID);
+  return googleClientsConfigured(googlePlatform(Platform.OS), readGoogleEnv());
 }
 
-/** Native Google sign-in. The only provider wired in this phase. */
+/** Google ID token for Supabase. The hashed nonce is sent on the OAuth request. */
 export function createGoogleIdTokenProvider(): IdTokenProvider {
-  return {
-    name: "google",
-    async signIn(request) {
-      const { GoogleSignin, isSuccessResponse } = await import(
-        "@react-native-google-signin/google-signin"
-      );
-      const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-      GoogleSignin.configure({
-        webClientId: requiredEnv("EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"),
-        ...(iosClientId ? { iosClientId } : {}),
-      });
-      if (Platform.OS === "android") {
-        await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-      }
-      const response = await GoogleSignin.signIn({
-        nonce: request.hashedNonce,
-      } as GoogleSignInOptions);
-      if (!isSuccessResponse(response) || !response.data.idToken) {
-        throw new Error("google-sign-in-cancelled");
-      }
-      return { idToken: response.data.idToken };
+  const platform = googlePlatform(Platform.OS);
+  return buildGoogleIdTokenProvider({
+    platform,
+    env: readGoogleEnv(),
+    prompt: async (request) => {
+      const { promptGoogleIdToken } = await import("./google-browser");
+      return promptGoogleIdToken(platform)(request);
     },
-  };
+  });
 }
 
 export async function newNonce(): Promise<{ raw: string; hashed: string }> {

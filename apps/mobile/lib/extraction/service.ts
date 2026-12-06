@@ -1,5 +1,5 @@
 import { apiBaseUrl } from "../api/library";
-import { getSupabase } from "../auth/client";
+import { currentAccessToken, endExpiredSession, refreshAccessToken } from "../auth/live-session";
 import { createApiExtractionService } from "./api-extraction-service";
 import { MockExtractionService } from "./mock-extraction-service";
 import { mockExtractedDraft } from "./mock-draft";
@@ -15,7 +15,8 @@ const mock = new MockExtractionService({
  * The mock stays for tests and for a review build that has no API.
  */
 export const extractionService: ExtractionService = apiBaseUrl()
-  ? createApiExtractionService(
-      async () => (await getSupabase()?.auth.getSession())?.data.session?.access_token ?? null,
-    )
+  ? createApiExtractionService(currentAccessToken, {
+      refresh: refreshAccessToken,
+      end: endExpiredSession,
+    })
   : mock;

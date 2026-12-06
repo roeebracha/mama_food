@@ -80,12 +80,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         const supabase = getSupabase();
         await supabase?.auth.signOut();
-        try {
-          const { GoogleSignin } = await import("@react-native-google-signin/google-signin");
-          await GoogleSignin.signOut();
-        } catch {
-          // The native module is absent on web and in Expo Go.
-        }
       },
     }),
     [state],
