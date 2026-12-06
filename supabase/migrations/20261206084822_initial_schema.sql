@@ -89,6 +89,24 @@ create table public.categories (
   constraint categories_name_per_user unique (user_id, name)
 );
 
+-- A CHECK constraint cannot contain a subquery. The same rules live in this function.
+create function public.tags_are_clean(tags text[])
+returns boolean
+language sql
+immutable
+set search_path = pg_catalog
+as $$
+  select
+    not exists (
+      select 1 from unnest(tags) as tag
+      where tag is null or btrim(tag) = ''
+    )
+    and cardinality(tags) = (select count(distinct tag) from unnest(tags) as tag);
+$$;
+
+revoke all on function public.tags_are_clean(text[]) from public;
+grant execute on function public.tags_are_clean(text[]) to authenticated, service_role;
+
 create table public.recipes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -104,13 +122,7 @@ create table public.recipes (
   created_at timestamptz not null default pg_catalog.now(),
   updated_at timestamptz not null default pg_catalog.now(),
   constraint recipes_updated_after_created check (updated_at >= created_at),
-  constraint recipes_tags_clean check (
-    not exists (
-      select 1 from unnest(tags) as tag
-      where tag is null or btrim(tag) = ''
-    )
-    and cardinality(tags) = (select count(distinct tag) from unnest(tags) as tag)
-  )
+  constraint recipes_tags_clean check (public.tags_are_clean(tags))
 );
 
 create table public.ingredients (
