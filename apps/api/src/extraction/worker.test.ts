@@ -120,24 +120,35 @@ describe("extraction worker", () => {
 });
 
 describe("scheduled extraction", () => {
-  it("fails with a missing-image message when the object is not there", async () => {
+  it("claims processing before the download, then fails when the object is missing", async () => {
     const store = createMemoryStore();
     const started = await store.startJob(caller, {
       sourceType: "photo",
       imageId: "img",
       path: "users/user-a/note.jpg",
     });
+    const logged: string[] = [];
+    let statusDuringRead = "";
     const failed = await runScheduledExtraction({
       store,
       caller,
       job: started,
-      readImage: async () => null,
+      readImage: async () => {
+        statusDuringRead = (await store.getJob(caller, started.id))?.status ?? "";
+        return null;
+      },
       modelId: "test-model",
       callModel: async () => {
         throw new Error("should not be called");
       },
+      log: (message) => {
+        logged.push(message);
+      },
     });
+    expect(statusDuringRead).toBe("processing");
     expect(failed.error).toBe(IMAGE_NOT_FOUND_MESSAGE);
+    expect(logged).toEqual(["extraction image missing"]);
+    expect(JSON.stringify(failed)).not.toContain("NoSuchKey");
   });
 
   it("fails with a read message when the download is transient, and keeps the raw error in the log", async () => {

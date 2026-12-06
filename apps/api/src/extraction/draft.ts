@@ -70,13 +70,13 @@ export function finishJob(job: ExtractionJob, draft: RecipeDraft): ExtractionJob
   });
 }
 
-export function failJob(job: ExtractionJob, error: string): ExtractionJob {
+export function failJob(job: ExtractionJob, error: string, at: Date = new Date()): ExtractionJob {
   const message = error.trim() || "extraction-failed";
   return extractionJobSchema.parse({
     ...job,
     status: "failed",
     result: null,
     error: message,
-    updatedAt: new Date().toISOString(),
+    updatedAt: at.toISOString(),
   });
 }
