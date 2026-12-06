@@ -10,23 +10,7 @@ import {
   renameRemoteCategory,
 } from "@/lib/api/library";
 import { getSupabase } from "@/lib/auth/client";
-import { createId } from "@/lib/ids";
-
-type LibraryState = {
-  recipes: Recipe[];
-  categories: Category[];
-  previews: Record<string, string>;
-  ready: boolean;
-};
-
-type LibraryAction =
-  | { type: "add-recipe"; recipe: Recipe; previews: Record<string, string> }
-  | { type: "remember-preview"; path: string; uri: string }
-  | { type: "add-category"; name: string }
-  | { type: "rename-category"; id: string; name: string }
-  | { type: "delete-category"; id: string }
-  | { type: "replace"; recipes: Recipe[]; categories: Category[] }
-  | { type: "ready" };
+import { reduceLibrary, type LibraryState } from "@/lib/library-state";
 
 const remote = apiBaseUrl() !== null;
 
@@ -36,64 +20,6 @@ const initialState: LibraryState = {
   previews: {},
   ready: !remote,
 };
-
-function reducer(state: LibraryState, action: LibraryAction): LibraryState {
-  switch (action.type) {
-    case "remember-preview":
-      return { ...state, previews: { ...state.previews, [action.path]: action.uri } };
-    case "add-recipe":
-      return {
-        ...state,
-        recipes: [action.recipe, ...state.recipes.filter((recipe) => recipe.id !== action.recipe.id)],
-        previews: { ...state.previews, ...action.previews },
-      };
-    case "add-category": {
-      const name = action.name.trim();
-      if (!name || state.categories.some((category) => category.name === name)) {
-        return state;
-      }
-      const sortOrder = state.categories.reduce(
-        (max, category) => Math.max(max, category.sortOrder),
-        -1,
-      );
-      return {
-        ...state,
-        categories: [
-          ...state.categories,
-          { id: createId("cat"), name, sortOrder: sortOrder + 1 },
-        ],
-      };
-    }
-    case "rename-category": {
-      const name = action.name.trim();
-      if (!name) {
-        return state;
-      }
-      return {
-        ...state,
-        categories: state.categories.map((category) =>
-          category.id === action.id ? { ...category, name } : category,
-        ),
-      };
-    }
-    case "delete-category": {
-      const inUse = state.recipes.some((recipe) => recipe.categoryIds.includes(action.id));
-      if (inUse) {
-        return state;
-      }
-      return {
-        ...state,
-        categories: state.categories.filter((category) => category.id !== action.id),
-      };
-    }
-    case "replace":
-      return { ...state, recipes: action.recipes, categories: action.categories, ready: true };
-    case "ready":
-      return { ...state, ready: true };
-    default:
-      return state;
-  }
-}
 
 type LibraryContextValue = {
   ready: boolean;
@@ -115,31 +41,36 @@ async function accessToken(): Promise<string | null> {
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const [state, dispatch] = useReducer(reduceLibrary, initialState);
 
   useEffect(() => {
-    if (!remote) {
+    const supabase = getSupabase();
+    if (!supabase) {
       return;
     }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const token = await accessToken();
-        if (!token) {
-          return;
-        }
-        const loaded = await loadLibrary(token);
-        if (!cancelled) {
-          dispatch({ type: "replace", recipes: loaded.recipes, categories: loaded.categories });
-        }
-      } finally {
-        if (!cancelled) {
-          dispatch({ type: "ready" });
-        }
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!session) {
+        dispatch({ type: "clear" });
+        return;
       }
-    })();
+      if (event !== "SIGNED_IN" && event !== "INITIAL_SESSION") {
+        return;
+      }
+      if (!remote) {
+        dispatch({ type: "local-fixtures" });
+        return;
+      }
+      const token = session.access_token;
+      void loadLibrary(token)
+        .then((loaded) => {
+          dispatch({ type: "replace", recipes: loaded.recipes, categories: loaded.categories });
+        })
+        .catch(() => {
+          dispatch({ type: "clear" });
+        });
+    });
     return () => {
-      cancelled = true;
+      data.subscription.unsubscribe();
     };
   }, []);
 
