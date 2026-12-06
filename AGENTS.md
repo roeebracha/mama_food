@@ -1,0 +1,71 @@
+# AGENTS.md
+
+Conventions for humans and coding agents working in this repository. Decisions and their rationale live in [docs/ADR.md](docs/ADR.md). This file is how to work, not why we chose the stack.
+
+## Product
+
+מאמא is a Hebrew-first recipe app for Israeli home cooks (about 30–65). It turns scattered recipes — handwritten notes, screenshots, and later links — into one consistent recipe the cook can edit and cook from.
+
+The interface is Hebrew and right-to-left. Do not ship an LTR screen, an English empty state, or a control that assumes left is “back”.
+
+## Repository map
+
+```
+apps/mobile        Expo client (React Native). The MVP lives here.
+apps/api           Our HTTP API, hosted on Vercel. Not created yet.
+packages/shared    Domain contract: zod schemas, types, Hebrew fixtures.
+```
+
+`apps/api` is intentionally absent. Do not scaffold it until a pull request is explicitly about the API. Documenting it in the ADR is enough until then.
+
+`packages/shared` is consumed as TypeScript source (`workspace:*`). Do not add a build step for it unless Metro can no longer transpile it.
+
+## Pull requests
+
+- One topic per pull request. A reviewer should be able to name the topic in one line.
+- Stack them. PR1 targets `main`. Each next PR is branched from the previous PR’s branch and targets that branch. Do not retarget a stacked PR at `main` while the parent is still open.
+- Never merge. Roee (the owner and CTO) merges.
+- The PR description follows `.github/pull_request_template.md`:
+  1. A short English summary.
+  2. A section titled `הסבר מעמיק`: a thorough Hebrew explanation of what changed, why, which alternatives were considered, and the tradeoff. Write it for a CTO who is getting sharper at system design. Include a mermaid diagram when a flow, a boundary, or a package layout is easier to see than to read.
+  3. A test plan.
+- CI on every PR runs `pnpm lint`, `pnpm typecheck`, and `pnpm test`. Do not weaken CI to make a PR green. Fix the code or the test.
+
+## Secrets
+
+- Secrets live in environment variables only.
+- Commit `.env.example` with empty values. Never commit `.env` or a real key, URL of a live project, or connection string.
+- `EXPO_PUBLIC_*` is compiled into the mobile binary. The only values allowed there are the Supabase URL and the anon key, and only once auth is actually wired. The anon key is not a secret, and it is still not committed with a real project.
+- `SUPABASE_SERVICE_ROLE_KEY` and `AI_GATEWAY_API_KEY` are read by `apps/api` only. Do not import them from `apps/mobile`.
+
+## Client boundary
+
+- The mobile app never calls a model provider, an AI SDK, or AI Gateway. Extraction is an async job. The app sends a job and reads status. See ADR-006.
+- Supabase is Postgres + Auth + Storage only. No Edge Functions. Business logic belongs in `apps/api`. See ADR-004.
+- When the API is built, ordinary reads and writes use the user's JWT so RLS runs. The service role is for operations a user-scoped query cannot do, such as deleting the auth user.
+- Persist storage paths, not full image URLs.
+- User profiles are ours, keyed by the identity provider’s subject id. `auth.users` is not the domain user.
+
+## UI
+
+- RTL is mandatory. Force it (`I18nManager`) and set `dir="rtl"` and `lang="he"` on web. Do not switch to LTR because the device language is English.
+- Use the react-native-reusables components in `apps/mobile/components/ui` and NativeWind theme tokens. Do not add a second component library.
+- Touch targets stay large enough for a thumb. Default body text stays at least the size set on the shared `Text` component. The audience is 30–65, reading Hebrew on a phone, often in a kitchen.
+
+## Code
+
+- TypeScript strict mode. Shared data crosses the wire as zod schemas; infer types from the schema instead of maintaining a parallel interface.
+- Hebrew copy is for the product. Identifiers, comments, ADRs, and commit messages are English.
+- Do not add dependencies “for later”. Each dependency should be imported by the change that introduces it.
+
+## Checks
+
+From the repository root:
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+```
+
+Packages add their own `typecheck` and `test` scripts. The root runs them with `pnpm -r --if-present`.

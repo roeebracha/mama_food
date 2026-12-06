@@ -1,0 +1,342 @@
+# מאמא — Architecture Decision Records
+
+This is the single record of decisions so far. When a decision changes, edit it here and say what changed at the bottom of that record. Do not open a second ADR file until this one is hard to navigate.
+
+The Hebrew deep-dive for the pull request that introduced a record lives in that PR, under `הסבר מעמיק`. This file stays in English so a diff of a decision is reviewable line by line.
+
+## How to read a record
+
+Each record has the context, the decision, why this option won, what else was considered, and the consequences that later code has to respect.
+
+---
+
+## ADR-001 — Launch in Israel, Hebrew first
+
+**Status:** Accepted
+
+**Context.** The first cooks are in Israel, roughly ages 30–65. Their recipes show up as handwritten notes, screenshots, WhatsApp forwards, and short videos. The promise of the product is one consistent recipe format. An English-first UI, or a bilingual UI on day one, spends the layout budget on a second direction and a second copy deck before the Hebrew reading experience is any good.
+
+**Decision.** The first launch is Israel only. The interface is Hebrew and right-to-left, including navigation, forms, and empty states. The app does not follow the phone’s language into English. A Hebrew-speaking cook whose phone is set to English still gets RTL.
+
+**Also considered.**
+
+- Shipping bilingual from day one. Every screen, error, and empty state would be written twice, and RTL bugs would hide in the language we test less.
+- An English shell with Hebrew recipe bodies. The cook reads the buttons, the filters, and cook mode as much as the recipe itself.
+
+**Consequences.** RTL is mandatory in `apps/mobile`. Product copy is Hebrew. Identifiers, this file, and the English half of a pull request stay in English.
+
+---
+
+## ADR-002 — Mobile first, Expo (React Native)
+
+**Status:** Accepted
+
+**Context.** The MVP starts from a photo of a handwritten note or a screenshot that is already on the phone. That needs the camera and the photo library. Later, the iOS share sheet is the natural way a screenshot becomes a recipe. The same person cooks from the phone with the screen kept awake.
+
+**Decision.** The client is an Expo app on the latest stable SDK (SDK 58 as of this writing), with Expo Router, in the managed workflow. We do not commit `ios/` or `android/` until a native module forces prebuild.
+
+**Why Expo.**
+
+- Camera, image picker, keep-awake, fonts, and splash are SDK modules. We do not maintain Xcode and Gradle projects to get them.
+- A share extension is a native target. Expo’s config plugins and prebuild are the path when we add it. A website cannot register one.
+- Expo Router’s files map onto the flows we actually have: list, recipe, cook mode, and add → processing → review.
+
+**Also considered.**
+
+- A responsive website (for example Next.js) as the primary client. The import channels are the camera roll and, later, the share sheet. A web build of the Expo app is still how we review screenshots in CI-less environments. It is not the product surface.
+- Flutter. The shared contract and the future API are TypeScript. One language from the schema to the screen is worth more than Flutter’s renderer.
+- The React Native CLI, bare. It adds native-project ownership before we have a custom native module.
+
+**Consequences.** `apps/mobile` is the only client in this MVP. `expo start --web` is a development target.
+
+---
+
+## ADR-003 — UI with react-native-reusables and NativeWind
+
+**Status:** Accepted
+
+**Context.** We need buttons, inputs, cards, and chips that work in light and dark mode and stay accessible. We do not need an original design system before the recipe loop is real.
+
+**Decision.** Use react-native-reusables, the shadcn/ui port: components are copied into the app, behavior comes from RN Primitives. Style them with NativeWind. The stable line is NativeWind 4.2.x on Tailwind CSS 3. Theme tokens live in `global.css` and are mirrored in `lib/theme.ts` for React Navigation.
+
+**Why this pair.**
+
+- The components are source we own. Hebrew type size and a 44px target can diverge from the upstream default without a library release.
+- The NativeWind registry is what upstream publishes for this choice. NativeWind 5 is still a release candidate; the MVP does not depend on it.
+- Light and dark mode are CSS variables, so the same components work at night in the kitchen.
+
+**Also considered.**
+
+- Uniwind, which speaks Tailwind 4 and is the newer engine reusables also supports. The accepted UI decision names NativeWind, and the registry we vendor from is the NativeWind one. Revisit when NativeWind 5 is a stable release.
+- React Native Paper, or a hand-rolled `StyleSheet` kit. Either means restyling every control, and neither gives the shadcn-shaped names (`Button`, `Card`, `Input`) the rest of the TypeScript ecosystem already uses.
+
+**Consequences.** Primitives live in `apps/mobile/components/ui`. A second component library does not get added beside them.
+
+---
+
+## ADR-004 — Supabase for Postgres, Auth, and Storage
+
+**Status:** Accepted. The CTO decided this. It is not a vendor trial and not a “planned if we get there”.
+
+**Context.** A handwritten recipe is private. We need a relational store for recipes, categories, and extraction jobs; a user id the database can trust from Apple and Google sign-in; and a place for the original images, authorized as the same user. We also need to be able to leave the vendor later without rewriting the product.
+
+**Decision.** Use Supabase for exactly three things: Postgres, Auth, and Storage.
+
+### Why these three fit together
+
+1. **Plain Postgres.** The database is Postgres. Tables, migrations, constraints, and `pg_dump` are the same tools we would use on any other Postgres host. We are not adopting a proprietary document model.
+
+2. **Apple and Google id tokens, verified by Auth.** Supabase Auth checks the identity token from Sign in with Apple and from Google. We do not write that verification for the MVP. The session JWT is what Postgres sees as the user.
+
+3. **Row Level Security.** RLS is a Postgres feature. A policy of the form “this row is visible when `user_id = auth.uid()`” still holds if the API forgets a `WHERE` clause, and it still holds if someone calls PostgREST with the anon key. That is the safety net. It is not the product rules engine. Product rules live in our API, described below.
+
+4. **Storage under the same identity.** Original images sit in a private bucket. A signed URL is minted for a path the caller is allowed to read. The identity that passes RLS on a recipe row is the identity that may read that recipe’s images. Rows and blobs share one auth story.
+
+### The boundary we will not cross
+
+- **No Edge Functions.** Product behavior does not run in Supabase’s function runtime. A second backend would split transactions and tests.
+- **No product rules in triggers.** Triggers and constraints may protect integrity (foreign keys, `NOT NULL`, uniqueness). A trigger that creates a shopping list, calls a model, or decides who may share a recipe is business logic in the wrong process.
+- **The phone does not use PostgREST as its API.** The app may use the Supabase Auth SDK to exchange an Apple or Google id token for a session. Creating a recipe, starting extraction, and minting a signed URL are HTTP calls to our API.
+
+### Business logic lives in `apps/api`
+
+`apps/api`, later, hosted on Vercel, is the only place that:
+
+- creates and updates recipes and categories
+- starts an extraction job and calls AI Gateway
+- mints signed upload and download URLs
+- deletes an account, which Apple’s guideline 5.1.1(v) requires to exist inside the app
+
+The API is ordinary TypeScript on an ordinary HTTP server. Vercel is the planned host because the deployment unit is a web service, not because the domain model depends on Vercel. The host can change. This boundary cannot: product code stays in a codebase we run tests against, not in a vendor function.
+
+Ordinary recipe and category requests run with the signed-in user's JWT, so the `auth.uid()` policies actually execute. The service role bypasses RLS, so it is reserved for the few operations a user-scoped query cannot do. Account deletion is the obvious one: the API has to remove the auth user, the profile, the rows, and the objects, including after the session is no longer valid. A handler that opens the service role for a normal read has turned the safety net off, and review treats it that way.
+
+### Our profile, keyed by the provider subject
+
+`auth.users` is not our user.
+
+Apple and Google each issue a stable subject (`sub`) for this app. We store a profile row in our own schema. Its identity is the provider plus that subject (`apple` + `sub`, or `google` + `sub`). The row may also store `auth.users.id`, because today’s RLS policies compare against `auth.uid()`. That column is an adapter. If we leave Supabase Auth, the profile’s primary key is still the provider subject, and the adapter is pointed at the new issuer.
+
+Display name and email are attributes copied at sign-in. They are not the key. Apple may omit the email after the first consent, so a schema that keys the person by email will break.
+
+### Store a storage path, never a full URL
+
+An original image is stored as a path inside the bucket, for example:
+
+```
+users/{profileId}/recipes/{recipeId}/{imageId}.jpg
+```
+
+It is not stored as `https://<project>.supabase.co/storage/v1/object/sign/...`. Signed URLs expire, they embed the project host, and a migration that rewrites every row is the migration we are designing ourselves out of. The API checks that the caller owns the recipe, then turns the path into a signed URL for that response. Replacing Storage means replacing the signer and copying objects. The recipe rows stay valid.
+
+`packages/shared` rejects absolute `http` and `https` URLs on image refs, so the rule is in the contract. A `file://` or `blob:` URI from the image picker is a client preview. It is not a persisted path. The MVP’s in-memory save writes a storage-shaped path and keeps the preview URI in memory next to it, which is the same split the API will have between the database and the upload.
+
+### RLS stays small, and it gets tests
+
+Policies are own-row checks: `user_id = auth.uid()` on the tables that hold a person’s recipes and categories, and a storage policy whose path prefix is that same user. They are not a rules engine for quotas, sharing, or moderation. Those are `apps/api` tests.
+
+When the schema is written, the policies are covered by automated tests: a user reads and writes their rows, and does not read another user’s rows, including through a storage path they guessed. A policy that encodes a product rule does not get added.
+
+### Exit
+
+Leaving Supabase is a hosting change if we keep this boundary, and a rewrite of the auth adapter if we do not.
+
+| Piece | Comes with us | What changes on exit |
+| --- | --- | --- |
+| Tables, SQL, migrations | Yes. It is Postgres. | The connection string and the roles. |
+| Recipe rows and profile rows | Yes, via `pg_dump`. | The adapter column that stored `auth.users.id`. The provider subject stays the key. |
+| Image bytes | Yes. Copy the bucket. | The function that maps a path to a URL. Paths inside rows do not change. |
+| Sessions | No. Supabase Auth issued the JWT. | Sign-in that checks Apple and Google id tokens, and the claim we use in place of `auth.uid()`. |
+| RLS policies | The SQL file comes with the schema. `auth.uid()` is Supabase’s helper over the JWT. | **This is the main rewrite.** Every policy that calls `auth.uid()` has to call the new database’s equivalent, for example a helper that reads `current_setting('request.jwt.claim.sub', true)`. The policies were kept to own-row checks so the rewrite is a handful of predicates, not application code scattered through screens. |
+| Business rules | Already in `apps/api`. | Nothing in product code, as long as the API speaks SQL and storage paths. |
+
+```mermaid
+flowchart LR
+  subgraph phone [apps/mobile]
+    UI[Hebrew RTL client]
+  end
+  subgraph api [apps/api on Vercel]
+    Rules[Recipes, categories, account deletion]
+    Signer[Signed URL from a storage path]
+    Jobs[Extraction jobs]
+  end
+  subgraph supa [Supabase only]
+    Auth[Auth]
+    DB[(Postgres + minimal RLS)]
+    Bucket[Private storage bucket]
+  end
+  Models[AI Gateway]
+  UI -->|Apple or Google id token| Auth
+  UI -->|our HTTP API| Rules
+  Rules --> DB
+  Rules --> Signer
+  Signer --> Bucket
+  Jobs --> Models
+  UI -.->|does not call a model| Models
+  UI -.->|does not call Edge Functions| supa
+```
+
+**Also considered.**
+
+- Firebase (Auth, Firestore, Cloud Storage). Firestore is not Postgres. Security rules are a different language from SQL, and leaving means a data-model migration rather than `pg_dump`.
+- Our own auth and our own Postgres on day one. Apple and Google token checks, refresh, and private file URLs are solved. Building them now would spend the MVP on identity instead of the recipe loop. The table above is how that shortcut stays reversible.
+- Edge Functions beside the tables. That is a second backend. The decision is one API we own.
+
+**Consequences.**
+
+- `.env.example` lists the public Supabase URL and anon key, the server-only service role key, and the server-only AI Gateway key.
+- There is no Edge Function directory. A proposal to add one is a proposal to put that behavior in `apps/api` instead.
+- The first schema PR includes RLS tests and stores image paths. It does not store signed URLs, and it does not key people by email.
+
+---
+
+## ADR-005 — Sign in with Apple and Google only
+
+**Status:** Accepted
+
+**Context.** App Store Review Guideline 4.8 requires that an app which offers a third-party login also offer an equivalent option. Sign in with Apple is that option. Guideline 5.1.1(v) requires that an app which creates an account also lets the person delete it inside the app.
+
+**Decision.** The only sign-in methods are Sign in with Apple and Google. There is no email/password, no phone code, and no other social provider. Account deletion is an action in the app. `apps/api` performs it: profile row, recipes, storage objects, and the auth user.
+
+**Why these two.** Google is already on most Android phones we care about. Apple is required next to a third-party login, and it is the login iOS users expect. Email and a password would add reset mail and a third account type to delete, without helping the first recipe into the app.
+
+**Also considered.**
+
+- An email magic link as a third method. Useful for someone who will not use either provider. Not needed to learn whether the recipe loop works.
+- Staying device-local forever. The MVP client is local because the API is not built yet. The account model in ADR-004 is what the API will implement. We do not invent a second identity for the device and then migrate off it.
+
+**Consequences.** The future login screen has two buttons. Deletion is API scope, not a switch that hides the profile locally.
+
+---
+
+## ADR-006 — Extraction is a server-side async job
+
+**Status:** Accepted
+
+**Context.** Reading a handwritten Hebrew recipe from a photo is a model call. It is slow, it costs money per image, and the prompt plus the image should not be assembled inside an app binary. Which model is good enough on real handwriting is not known yet.
+
+**Decision.**
+
+- The phone never calls a model provider or AI Gateway. It creates an extraction job and reads the status.
+- The job runs in `apps/api`. Status is `queued`, `processing`, `done`, or `failed`. `done` carries a draft recipe for the cook to correct. `failed` carries an error string and no draft.
+- The model is reached through AI Gateway, so the provider can change without an app release. The model id is chosen by an evaluation on real handwritten Hebrew photos, not by a constant in the client.
+- Until `apps/api` exists, the app uses a mock that implements the same job shape. The screens are the real screens. Swapping in the HTTP client is an implementation change, not a UI rewrite.
+
+```mermaid
+sequenceDiagram
+  participant Cook
+  participant App as apps/mobile
+  participant API as apps/api
+  participant GW as AI Gateway
+  Cook->>App: Camera, gallery, or screenshot
+  App->>API: Create ExtractionJob
+  API-->>App: queued
+  API->>API: processing
+  API->>GW: Image and prompt
+  GW-->>API: Structured draft
+  API-->>App: done, plus draft
+  Cook->>App: Correct the draft and save
+  App->>API: Recipe and storage paths
+```
+
+**Also considered.**
+
+- Calling the model from the client with a key in the bundle. The key and the prompt would ship to every phone, and we could not change the model or enforce a quota without a release.
+- One HTTP request that stays open until the model returns, as the client contract. A handwritten page can outlive a mobile timeout and a function timeout. The client contract is the job and its status, so the API can do the work inline at first and move it to a queue later without changing the app. The status values exist so the UI can say “מפענחים” honestly.
+
+**Consequences.** `AGENTS.md` forbids a client-side model call. `AI_GATEWAY_API_KEY` is server-only. `packages/shared` defines `ExtractionJob`. The MVP UI talks to a mock of that shape.
+
+---
+
+## ADR-007 — A pnpm workspace monorepo
+
+**Status:** Accepted
+
+**Context.** The recipe the cook edits and the recipe the API will store have to be the same object. Publishing an npm package, or copying types between two repositories, is more process than two packages need.
+
+**Decision.** One repository, managed by pnpm workspaces.
+
+```
+apps/mobile      Expo client. This is the MVP.
+apps/api         Our API on Vercel. Documented here. Not scaffolded.
+packages/shared  Zod schemas, inferred types, Hebrew fixtures.
+```
+
+An empty `apps/api` package would look like the API exists. It does not, so the directory is not created.
+
+The root owns TypeScript, ESLint, and the GitHub Actions workflow that runs `pnpm lint`, `pnpm typecheck`, and `pnpm test`. Each package that has code adds a `typecheck` script. A package that has tests adds a `test` script. The root runs both with `pnpm -r --if-present`.
+
+pnpm uses `nodeLinker: hoisted`. Expo has supported isolated installs since SDK 54, and a number of React Native libraries still mis-resolve when dependencies are isolated. Hoisting is the fallback the Expo monorepo guide describes for that failure, and it is what the react-native-reusables template uses. Isolated mode is worth another try once the native dependency set is boring.
+
+`packages/shared` is imported as TypeScript source through `workspace:*`. Metro transpiles it. There is no compile-to-`dist` step to forget before the app can start.
+
+**Why one repo.**
+
+- The app and the future API import the same schema. A breaking change shows up in typecheck of both.
+- One workflow covers the contract and the client.
+- Stacked pull requests have one review queue.
+
+**Also considered.**
+
+- Two repositories, with the contract published to a registry or copied. The mock job and the API would drift the first week someone is in a hurry.
+- Turborepo or Nx now. Two packages do not need a task graph. Add a runner when `apps/api` and its tests make the recursive scripts slow.
+- npm or Yarn workspaces. pnpm is the package manager: `workspace:*` cannot silently resolve a registry package of the same name, and CI installs from a frozen lockfile.
+
+**Consequences.** New code goes under `apps/*` or `packages/*`. A dependency is declared in the package that imports it.
+
+---
+
+## ADR-008 — What the MVP includes
+
+**Status:** Accepted
+
+**In this MVP.**
+
+- Import from a photo: camera, photo library, or a screenshot the cook already saved
+- Review and edit the extracted draft: title, ingredients, steps, category
+- Categories, including a simple way to manage them
+- Search
+- Recipe view
+- Cook mode: large type, one step at a time, screen kept awake
+
+**Not in this MVP.**
+
+- Import from a URL
+- Import from WhatsApp
+- Sharing a recipe with someone else
+- A shopping list
+- The real Supabase project, the auth screens, and `apps/api` (decided in ADR-004, not built)
+- The real model call (the eval on handwritten Hebrew photos has not picked a model)
+
+**Why the cut is here.** The question we need answered is whether a cook will photograph a note, fix the draft, and cook from the result. A link parser, a WhatsApp parser, sharing, and a shopping list are different products sharing a noun. The recipe schema still includes `link` as a source type, so adding that import later does not require a new enum value. The UI does not offer it.
+
+---
+
+## ADR-009 — Secrets, and the line the client does not cross
+
+**Status:** Accepted
+
+**Decision.**
+
+- Secrets are environment variables. `.env` is gitignored. `.env.example` has the names and empty values.
+- `EXPO_PUBLIC_*` is bundled into the client. The only future values in that prefix are the Supabase URL and the anon key. The anon key is public by design; RLS is what makes that acceptable. A real project URL still does not get committed.
+- `SUPABASE_SERVICE_ROLE_KEY` and `AI_GATEWAY_API_KEY` are read by `apps/api` only. The service role bypasses RLS, which is why it does not belong on a phone.
+- `apps/mobile` does not depend on an AI SDK.
+
+**Consequences.** A pull request that adds a live key, a service-role client under `apps/mobile`, or a model call from the client is rejected. CI does not hold production secrets.
+
+---
+
+## Index
+
+| ID | Decision |
+| --- | --- |
+| 001 | Israel launch, Hebrew first, RTL forced |
+| 002 | Expo mobile app on the latest stable SDK |
+| 003 | react-native-reusables and NativeWind |
+| 004 | Supabase is Postgres + Auth + Storage only, with an exit |
+| 005 | Sign in with Apple and Google only |
+| 006 | Extraction is an async server job; the model is chosen by an eval |
+| 007 | pnpm monorepo; `apps/api` later, on Vercel |
+| 008 | MVP scope |
+| 009 | Secrets in the environment; the client never calls a model |
