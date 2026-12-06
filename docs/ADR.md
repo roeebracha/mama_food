@@ -381,6 +381,8 @@ Before a public iOS release, Guideline 4.8 may require Sign in with Apple alongs
 
 **Consequences.** `.env.example` will list empty Google client ID names when the mobile auth PR adds them. No client ID is committed. The session code must not branch on the string `google` except inside the Google adapter.
 
+**Update.** Nonce checks are required. The raw nonce is random bytes, and the value given to Google is the SHA-256 hex of that raw string. Production hashes with `expo-crypto`. Tests inject a hasher (`node:crypto`) so they do not load the native module. Supabase compares that same hex to the nonce claim, so `signInWithIdToken` receives the raw nonce. If the ID token has no nonce claim, sign-in throws `nonce-missing` and the phone shows an error. The token is not sent without a nonce. Skipping nonce checks in the Supabase dashboard is not allowed unless a new ADR says so.
+
 ---
 
 ## ADR-013 — Profile row from a trigger, categories from the API
@@ -415,5 +417,5 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 | 009 | Secrets in the environment; the client never calls a model |
 | 010 | Categories are user-owned; the six names are a signup seed, not a system list |
 | 011 | Cook mode is deferred; the large-type design is parked on #6 |
-| 012 | Google sign-in only for now; the auth port can add Apple before a public iOS release |
+| 012 | Google sign-in only for now; nonce checks are required; the auth port can add Apple before a public iOS release |
 | 013 | Profile row from an auth trigger; starter categories from the API |

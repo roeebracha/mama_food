@@ -25,7 +25,14 @@ export default function SignInScreen() {
             setBusy(true);
             setError(null);
             void signIn()
-              .catch(() => setError("לא הצלחנו להתחבר. נסו שוב."))
+              .catch((error: unknown) => {
+                const code = error instanceof Error ? error.message : "";
+                setError(
+                  code === "nonce-missing"
+                    ? "גוגל לא החזיר nonce. אי אפשר להתחבר בלי הבדיקה הזו."
+                    : "לא הצלחנו להתחבר. נסו שוב.",
+                );
+              })
               .finally(() => setBusy(false));
           }}
           size="lg"

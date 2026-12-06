@@ -46,6 +46,7 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 - When the API is built, ordinary reads and writes use the user's JWT so RLS runs. The service role is for operations a user-scoped query cannot do, such as deleting the auth user.
 - Persist storage paths, not full image URLs.
 - The current sign-in provider is Google only. Keep a provider port so Sign in with Apple can be added before a public iOS release (ADR-012). Do not hard-code Google outside that adapter.
+- Google sign-in always sends a nonce. Hash the raw nonce with SHA-256 hex. If the ID token has no nonce claim, fail the sign-in. Do not skip nonce checks in Supabase unless a new ADR says so.
 - A profile row is created by the auth trigger (`id` = `auth.users.id`). Starter categories are inserted by `apps/api` at signup, not by SQL (ADR-013).
 - User profiles also store the provider and its subject id, copied from `auth.identities`, never from `user_metadata`.
 
