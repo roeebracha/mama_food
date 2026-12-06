@@ -296,10 +296,11 @@ pnpm uses `nodeLinker: hoisted`. Expo has supported isolated installs since SDK 
 - Review and edit the extracted draft: title, ingredients, steps, category
 - Categories, including a simple way to manage them
 - Search
-- Recipe view
-- Cook mode: large type, one step at a time, screen kept awake
+- Recipe view: title, times, ingredients, and steps at normal reading size
 
 **Not in this MVP.**
+
+- Cook mode. The large-type step screen was not approved. See ADR-011.
 
 - Import from a URL
 - Import from WhatsApp
@@ -351,6 +352,18 @@ pnpm uses `nodeLinker: hoisted`. Expo has supported isolated installs since SDK 
 
 ---
 
+## ADR-011 — Cook mode is deferred
+
+**Status:** Accepted. Decided by the CTO.
+
+**Context.** A cook-mode screen was drafted: one step in very large type, previous and next, and the screen kept awake. The CTO reviewed it and did not approve the design. The type is too large to be practical.
+
+**Decision.** Cook mode is not part of the MVP. The design waits for a later round. The draft stays parked on pull request #6 and is not merged. The recipe screen that ships now is a plain reading view: title, servings and times, ingredients, and steps, at normal body size. It does not link into cook mode, and the app does not depend on `expo-keep-awake`. The `/cook/[id]` route stays the empty placeholder.
+
+**Consequences.** Import, review, categories, and the plain recipe view can land without #6. A later cook-mode pull request starts from an approved design, not from the parked screen.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -365,3 +378,4 @@ pnpm uses `nodeLinker: hoisted`. Expo has supported isolated installs since SDK 
 | 008 | MVP scope |
 | 009 | Secrets in the environment; the client never calls a model |
 | 010 | Categories are user-owned; the six names are a signup seed, not a system list |
+| 011 | Cook mode is deferred; the large-type design is parked on #6 |
