@@ -327,6 +327,30 @@ pnpm uses `nodeLinker: hoisted`. Expo has supported isolated installs since SDK 
 
 ---
 
+## ADR-010 — Categories are user-owned
+
+**Status:** Accepted. Decided by the CTO.
+
+**Context.** The app shows names such as "של סבתא" and "שבת וחג". Those names look like a catalog the product ships. They are not. A cook's shelves are part of their kitchen, in the same way their recipes are. A global list would put every household on the same shelves. A second table of "system" categories would mean two kinds of category from then on: rows the product owns, and rows the person owns.
+
+**Decision.** Categories are user-owned.
+
+- A category is an entity: `id`, `name`, and `sortOrder`. A recipe points at categories with `categoryIds`. That is many-to-many. One recipe can sit in several categories, and one category holds many recipes. The TypeScript contract does not add a join type. The list of ids on the recipe is the link.
+- The six categories in `packages/shared/src/mocks/categories.ts` are fixtures for the UI. They are not the product's category list.
+- When a person signs up, the API inserts a default seed as ordinary rows that person owns. The example set is של סבתא, שבת וחג, מהיר ליום חול, אפייה, סלטים, and מרקים. Those rows can be renamed, reordered, and deleted. There is no system-categories table, and no column that marks a row as built-in.
+- When the data-layer pull request adds the Postgres schema, Category gains a `userId`. Row Level Security is the same own-row check as recipes: `user_id = auth.uid()`. This decision does not add `userId` to the Zod schema. The client contract stays as it is until that schema pull request.
+- Categories suggested by the model during extraction wait until after the MVP. They fit this model as ordinary user-owned categories. The model may propose a name. Saving it creates or reuses a row the cook owns. It does not create a second kind of category.
+
+**Also considered.**
+
+- A global catalog, with optional personal tags beside it. The six names are a starting shelf for one kitchen. They are not a taxonomy every account has to keep.
+- A `system_categories` table and a `user_categories` table. Every read would union them, and deleting "של סבתא" would be a special case. One table of rows the user owns makes rename, reorder, and delete the same code.
+- Adding `userId` to the Zod schema in this change. The field arrives with the Postgres schema, the RLS policy, and the tests for that policy. A client field that nothing can fill yet would be a lie in the contract.
+
+**Consequences.** `packages/shared/src/mocks/categories.ts` stays a fixture file. The in-memory category screen already treats every category as editable, which matches this decision. The schema pull request adds `userId` and own-row RLS, and signup inserts the six names as normal rows. Extraction does not assign categories on behalf of the model during the MVP. The review screen can still let the cook pick a category they already own.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -340,3 +364,4 @@ pnpm uses `nodeLinker: hoisted`. Expo has supported isolated installs since SDK 
 | 007 | pnpm monorepo; `apps/api` later, on Vercel |
 | 008 | MVP scope |
 | 009 | Secrets in the environment; the client never calls a model |
+| 010 | Categories are user-owned; the six names are a signup seed, not a system list |
