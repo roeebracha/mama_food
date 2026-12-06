@@ -2,6 +2,7 @@ import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { googleAuthConfigured } from "@/lib/auth/google";
+import { reportSignInFailure } from "@/lib/auth/sign-in-failure";
 import { supabasePublicConfig } from "@/lib/auth/client";
 import { useState } from "react";
 import { View } from "react-native";
@@ -26,12 +27,7 @@ export default function SignInScreen() {
             setError(null);
             void signIn()
               .catch((error: unknown) => {
-                const code = error instanceof Error ? error.message : "";
-                setError(
-                  code === "nonce-missing"
-                    ? "גוגל לא החזיר nonce. אי אפשר להתחבר בלי הבדיקה הזו."
-                    : "לא הצלחנו להתחבר. נסו שוב.",
-                );
+                setError(reportSignInFailure(error));
               })
               .finally(() => setBusy(false));
           }}
