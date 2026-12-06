@@ -1,13 +1,82 @@
-import { PlaceholderScreen } from "@/components/placeholder-screen";
-import { useLocalSearchParams } from "expo-router";
+import { useLibrary, useRecipe } from "@/components/library-provider";
+import { Text } from "@/components/ui/text";
+import { categoryNames, sourceLabel, timeSummary } from "@/lib/recipe-labels";
+import type { Ingredient } from "@mama/shared";
+import { Link, Stack, useLocalSearchParams } from "expo-router";
+import { Image, ScrollView, View } from "react-native";
+
+function recipeId(id: string | string[] | undefined): string | undefined {
+  return Array.isArray(id) ? id[0] : id;
+}
+
+function formatIngredient(ingredient: Ingredient): string {
+  const amount = [ingredient.quantity === null ? null : String(ingredient.quantity), ingredient.unit]
+    .filter((part) => part !== null && part.length > 0)
+    .join(" ");
+  const line = amount.length > 0 ? `${amount} ${ingredient.name}` : ingredient.name;
+  return ingredient.note ? `${line} · ${ingredient.note}` : line;
+}
 
 export default function RecipeScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string }>();
+  const { categories, previewFor } = useLibrary();
+  const recipe = useRecipe(recipeId(params.id));
+
+  if (!recipe) {
+    return (
+      <>
+        <Stack.Screen options={{ title: "מתכון" }} />
+        <View className="bg-background flex-1 items-center justify-center gap-3 px-8">
+          <Text>המתכון לא נמצא</Text>
+          <Link href="/">
+            <Text className="text-primary">חזרה למתכונים</Text>
+          </Link>
+        </View>
+      </>
+    );
+  }
+
+  const summary = timeSummary(recipe);
+  const names = categoryNames(recipe, categories);
+  const original = recipe.originalImages[0];
+  const preview = original ? previewFor(original.path) : undefined;
+  const steps = [...recipe.steps].sort((left, right) => left.order - right.order);
 
   return (
-    <PlaceholderScreen
-      body={`תצוגת המתכון, התמונה המקורית ומצב הבישול ייבנו כאן. מזהה: ${id ?? ""}`}
-      title="מתכון"
-    />
+    <>
+      <Stack.Screen options={{ title: recipe.title }} />
+      <ScrollView className="bg-background flex-1" contentContainerClassName="gap-5 px-4 pb-10 pt-4">
+        {preview ? (
+          <Image
+            accessibilityIgnoresInvertColors
+            accessibilityLabel="התמונה המקורית"
+            source={{ uri: preview }}
+            style={{ width: "100%", height: 160, borderRadius: 12 }}
+          />
+        ) : null}
+        <View className="gap-1">
+          <Text className="font-heebo-bold text-2xl">{recipe.title}</Text>
+          {summary ? <Text className="text-muted-foreground">{summary}</Text> : null}
+          <Text className="text-muted-foreground text-sm">
+            {[sourceLabel(recipe.sourceType), ...names].join(" · ")}
+          </Text>
+          {recipe.notes ? <Text>{recipe.notes}</Text> : null}
+        </View>
+        <View className="gap-2">
+          <Text className="font-heebo-bold">מצרכים</Text>
+          {recipe.ingredients.map((ingredient) => (
+            <Text key={ingredient.id}>{formatIngredient(ingredient)}</Text>
+          ))}
+        </View>
+        <View className="gap-2">
+          <Text className="font-heebo-bold">אופן ההכנה</Text>
+          {steps.map((step) => (
+            <Text key={step.id}>
+              {step.order}. {step.text}
+            </Text>
+          ))}
+        </View>
+      </ScrollView>
+    </>
   );
 }

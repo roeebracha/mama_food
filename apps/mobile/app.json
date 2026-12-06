@@ -35,7 +35,14 @@
         }
       ],
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "מאמא צריכה גישה לתמונות כדי לייבא מתכון.",
+          "cameraPermission": "מאמא צריכה את המצלמה כדי לצלם מתכון."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

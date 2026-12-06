@@ -4,6 +4,7 @@ import { enforceRtl } from "@/lib/rtl";
 
 enforceRtl();
 
+import { LibraryProvider } from "@/components/library-provider";
 import { NAV_THEME } from "@/lib/theme";
 import { PortalHost } from "@rn-primitives/portal";
 import {
@@ -63,6 +64,7 @@ function RootNavigator() {
   return (
     <ThemeProvider value={NAV_THEME[scheme]}>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+      <LibraryProvider>
       <Stack
         screenOptions={{
           headerTitleStyle: { fontFamily: "Heebo_700Bold" },
@@ -73,8 +75,10 @@ function RootNavigator() {
         <Stack.Screen name="recipe/[id]" options={{ title: "מתכון" }} />
         <Stack.Screen name="cook/[id]" options={{ title: "מצב בישול" }} />
         <Stack.Screen name="add/index" options={{ title: "מתכון חדש" }} />
+        <Stack.Screen name="add/processing" options={{ title: "מפענחים" }} />
         <Stack.Screen name="add/review" options={{ title: "בדיקה ועריכה" }} />
       </Stack>
+      </LibraryProvider>
       <PortalHost />
     </ThemeProvider>
   );
