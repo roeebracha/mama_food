@@ -6,7 +6,7 @@ export {
   type ExtractionStatus,
 } from "./extraction-job";
 export { imageRefSchema, storagePathSchema, type ImageRef } from "./image-ref";
-export { mockCategories, mockRecipes } from "./mocks/index";
+export { mockCategories, mockRecipes, starterCategories } from "./mocks/index";
 export {
   extractableSourceTypeSchema,
   ingredientSchema,

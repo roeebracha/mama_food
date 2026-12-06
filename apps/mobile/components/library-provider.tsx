@@ -1,12 +1,22 @@
 import { mockCategories, mockRecipes, type Category, type Recipe } from "@mama/shared";
-import { createContext, useContext, useMemo, useReducer, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
 
+import {
+  apiBaseUrl,
+  createCategory,
+  createRecipe,
+  deleteRemoteCategory,
+  loadLibrary,
+  renameRemoteCategory,
+} from "@/lib/api/library";
+import { getSupabase } from "@/lib/auth/client";
 import { createId } from "@/lib/ids";
 
 type LibraryState = {
   recipes: Recipe[];
   categories: Category[];
   previews: Record<string, string>;
+  ready: boolean;
 };
 
 type LibraryAction =
@@ -14,12 +24,17 @@ type LibraryAction =
   | { type: "remember-preview"; path: string; uri: string }
   | { type: "add-category"; name: string }
   | { type: "rename-category"; id: string; name: string }
-  | { type: "delete-category"; id: string };
+  | { type: "delete-category"; id: string }
+  | { type: "replace"; recipes: Recipe[]; categories: Category[] }
+  | { type: "ready" };
+
+const remote = apiBaseUrl() !== null;
 
 const initialState: LibraryState = {
-  recipes: mockRecipes,
-  categories: mockCategories,
+  recipes: remote ? [] : mockRecipes,
+  categories: remote ? [] : mockCategories,
   previews: {},
+  ready: !remote,
 };
 
 function reducer(state: LibraryState, action: LibraryAction): LibraryState {
@@ -71,45 +86,127 @@ function reducer(state: LibraryState, action: LibraryAction): LibraryState {
         categories: state.categories.filter((category) => category.id !== action.id),
       };
     }
+    case "replace":
+      return { ...state, recipes: action.recipes, categories: action.categories, ready: true };
+    case "ready":
+      return { ...state, ready: true };
     default:
       return state;
   }
 }
 
 type LibraryContextValue = {
+  ready: boolean;
   recipes: Recipe[];
   categories: Category[];
   previewFor: (path: string) => string | undefined;
   rememberPreview: (path: string, uri: string) => void;
-  addRecipe: (recipe: Recipe) => void;
-  addCategory: (name: string) => boolean;
-  renameCategory: (id: string, name: string) => void;
-  deleteCategory: (id: string) => boolean;
+  addRecipe: (recipe: Recipe) => Promise<Recipe | null>;
+  addCategory: (name: string) => Promise<boolean>;
+  renameCategory: (id: string, name: string) => Promise<boolean>;
+  deleteCategory: (id: string) => Promise<boolean>;
 };
+
+async function accessToken(): Promise<string | null> {
+  const session = (await getSupabase()?.auth.getSession())?.data.session;
+  return session?.access_token ?? null;
+}
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState);
+
+  useEffect(() => {
+    if (!remote) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const token = await accessToken();
+        if (!token) {
+          return;
+        }
+        const loaded = await loadLibrary(token);
+        if (!cancelled) {
+          dispatch({ type: "replace", recipes: loaded.recipes, categories: loaded.categories });
+        }
+      } finally {
+        if (!cancelled) {
+          dispatch({ type: "ready" });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const value = useMemo<LibraryContextValue>(
     () => ({
+      ready: state.ready,
       recipes: state.recipes,
       categories: state.categories,
       previewFor: (path) => state.previews[path],
       rememberPreview: (path, uri) => dispatch({ type: "remember-preview", path, uri }),
-      addRecipe: (recipe) => dispatch({ type: "add-recipe", recipe, previews: {} }),
-      addCategory: (name) => {
+      addRecipe: async (recipe) => {
+        if (!remote) {
+          dispatch({ type: "add-recipe", recipe, previews: {} });
+          return recipe;
+        }
+        const token = await accessToken();
+        if (!token) {
+          return null;
+        }
+        const saved = await createRecipe(token, recipe);
+        dispatch({ type: "add-recipe", recipe: saved, previews: {} });
+        return saved;
+      },
+      addCategory: async (name) => {
         const trimmed = name.trim();
         if (!trimmed || state.categories.some((category) => category.name === trimmed)) {
           return false;
         }
-        dispatch({ type: "add-category", name: trimmed });
+        if (!remote) {
+          dispatch({ type: "add-category", name: trimmed });
+          return true;
+        }
+        const token = await accessToken();
+        const created = token ? await createCategory(token, trimmed) : null;
+        if (!created) {
+          return false;
+        }
+        dispatch({ type: "replace", recipes: state.recipes, categories: [...state.categories, created] });
         return true;
       },
-      renameCategory: (id, name) => dispatch({ type: "rename-category", id, name }),
-      deleteCategory: (id) => {
+      renameCategory: async (id, name) => {
+        const trimmed = name.trim();
+        if (!trimmed) {
+          return false;
+        }
+        if (!remote) {
+          dispatch({ type: "rename-category", id, name: trimmed });
+          return true;
+        }
+        const token = await accessToken();
+        if (!token || !(await renameRemoteCategory(token, id, trimmed))) {
+          return false;
+        }
+        dispatch({ type: "rename-category", id, name: trimmed });
+        return true;
+      },
+      deleteCategory: async (id) => {
         const inUse = state.recipes.some((recipe) => recipe.categoryIds.includes(id));
         if (inUse) {
+          return false;
+        }
+        if (!remote) {
+          dispatch({ type: "delete-category", id });
+          return true;
+        }
+        const token = await accessToken();
+        if (!token || !(await deleteRemoteCategory(token, id))) {
           return false;
         }
         dispatch({ type: "delete-category", id });

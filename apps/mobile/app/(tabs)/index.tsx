@@ -13,7 +13,7 @@ export default function RecipesScreen() {
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [layout, setLayout] = useState<RecipeLayout>("list");
-  const { recipes, categories: storedCategories, previewFor } = useLibrary();
+  const { ready, recipes, categories: storedCategories, previewFor } = useLibrary();
 
   const categories = useMemo(
     () => [...storedCategories].sort((left, right) => left.sortOrder - right.sortOrder),
@@ -74,7 +74,11 @@ export default function RecipesScreen() {
         </View>
       </View>
 
-      {results.length === 0 ? (
+      {!ready ? (
+        <View className="flex-1 items-center justify-center px-8">
+          <Text className="text-center">טוענים את המתכונים.</Text>
+        </View>
+      ) : results.length === 0 ? (
         <View className="flex-1 items-center justify-center gap-3 px-8">
           <SearchX color="#8A7568" size={40} />
           <Text className="text-center" variant="h4">

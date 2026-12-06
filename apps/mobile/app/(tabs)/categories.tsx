@@ -29,11 +29,12 @@ export default function CategoriesScreen() {
         />
         <Button
           onPress={() => {
-            const added = addCategory(name);
-            setMessage(added ? null : "השם ריק, או שכבר יש קטגוריה כזו.");
-            if (added) {
-              setName("");
-            }
+            void addCategory(name).then((added) => {
+              setMessage(added ? null : "השם ריק, או שכבר יש קטגוריה כזו.");
+              if (added) {
+                setName("");
+              }
+            });
           }}
         >
           <Text>הוספה</Text>
@@ -48,8 +49,9 @@ export default function CategoriesScreen() {
             count={count}
             name={category.name}
             onDelete={() => {
-              const removed = deleteCategory(category.id);
-              setMessage(removed ? null : "יש מתכונים בקטגוריה הזו, אז היא נשארת.");
+              void deleteCategory(category.id).then((removed) => {
+                setMessage(removed ? null : "יש מתכונים בקטגוריה הזו, אז היא נשארת.");
+              });
             }}
             onRename={(next) => renameCategory(category.id, next)}
           />

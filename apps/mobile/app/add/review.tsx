@@ -64,8 +64,13 @@ export default function ReviewRecipeScreen() {
       setError(result.error);
       return;
     }
-    addRecipe(result.recipe);
-    router.replace({ pathname: "/recipe/[id]", params: { id: result.recipe.id } });
+    void addRecipe(result.recipe).then((saved) => {
+      if (!saved) {
+        setError("לא הצלחנו לשמור. נסו שוב.");
+        return;
+      }
+      router.replace({ pathname: "/recipe/[id]", params: { id: saved.id } });
+    });
   }
 
   return (

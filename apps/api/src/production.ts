@@ -1,0 +1,26 @@
+import { createClient } from "@supabase/supabase-js";
+
+import { createApp } from "./app";
+import { createServiceRoleDeleter, createSupabaseStore } from "./supabase-store";
+import type { Caller } from "./store";
+
+async function verify(header: string | undefined): Promise<Caller | null> {
+  const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
+  const url = process.env.SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  if (!token || !url || !anonKey) {
+    return null;
+  }
+  const auth = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await auth.auth.getUser(token);
+  if (error || !data.user) {
+    return null;
+  }
+  return { userId: data.user.id, jwt: token };
+}
+
+export function createProductionApp() {
+  return createApp(createSupabaseStore(createServiceRoleDeleter()), verify);
+}

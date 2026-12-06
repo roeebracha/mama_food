@@ -12,3 +12,8 @@ const categories = [
 export const mockCategories: Category[] = categories.map((category) =>
   categorySchema.parse(category),
 );
+
+/** Names and order seeded for a new account. Ids are assigned by the API. */
+export const starterCategories: { name: string; sortOrder: number }[] = mockCategories.map(
+  (category) => ({ name: category.name, sortOrder: category.sortOrder }),
+);

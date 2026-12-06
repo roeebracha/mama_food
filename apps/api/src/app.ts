@@ -1,0 +1,185 @@
+import {
+  categorySchema,
+  extractableSourceTypeSchema,
+  imageRefSchema,
+  recipeSchema,
+  starterCategories,
+  type Recipe,
+} from "@mama/shared";
+import { Hono } from "hono";
+import { z } from "zod";
+
+import type { Caller, LibraryStore } from "./store";
+
+type Env = { Variables: { caller: Caller } };
+
+const categoryName = z.object({
+  name: z.string().trim().min(1),
+});
+
+const jobStart = z.object({
+  sourceType: extractableSourceTypeSchema,
+  imageRefs: z.array(imageRefSchema).length(1),
+});
+
+export function assignServerIds(recipe: Recipe, existing: Recipe | null): Recipe {
+  const now = new Date().toISOString();
+  return recipeSchema.parse({
+    ...recipe,
+    id: existing?.id ?? crypto.randomUUID(),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    ingredients: recipe.ingredients.map((ingredient) => ({
+      ...ingredient,
+      id: crypto.randomUUID(),
+    })),
+    steps: recipe.steps.map((step) => ({ ...step, id: crypto.randomUUID() })),
+    originalImages: recipe.originalImages.map((image) => ({
+      ...image,
+      id: crypto.randomUUID(),
+    })),
+  });
+}
+
+export function createApp(store: LibraryStore, verify: (header: string | undefined) => Promise<Caller | null>) {
+  const app = new Hono<Env>();
+
+  app.use("*", async (c, next) => {
+    const caller = await verify(c.req.header("authorization"));
+    if (!caller) {
+      return c.json({ error: "unauthorized" }, 401);
+    }
+    c.set("caller", caller);
+    await next();
+  });
+
+  app.post("/v1/bootstrap", async (c) => {
+    const categories = await store.bootstrap(c.get("caller"), starterCategories);
+    return c.json({ categories });
+  });
+
+  app.get("/v1/categories", async (c) => {
+    return c.json({ categories: await store.listCategories(c.get("caller")) });
+  });
+
+  app.post("/v1/categories", async (c) => {
+    const parsed = categoryName.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "invalid-name" }, 400);
+    }
+    const created = await store.createCategory(c.get("caller"), parsed.data.name);
+    if (created === "duplicate") {
+      return c.json({ error: "duplicate-name" }, 409);
+    }
+    return c.json({ category: categorySchema.parse(created) }, 201);
+  });
+
+  app.patch("/v1/categories/:id", async (c) => {
+    const parsed = categoryName.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "invalid-name" }, 400);
+    }
+    const result = await store.renameCategory(c.get("caller"), c.req.param("id"), parsed.data.name);
+    if (result === "missing") {
+      return c.json({ error: "not-found" }, 404);
+    }
+    if (result === "duplicate") {
+      return c.json({ error: "duplicate-name" }, 409);
+    }
+    return c.json({ ok: true });
+  });
+
+  app.delete("/v1/categories/:id", async (c) => {
+    const result = await store.deleteCategory(c.get("caller"), c.req.param("id"));
+    if (result === "missing") {
+      return c.json({ error: "not-found" }, 404);
+    }
+    if (result === "in-use") {
+      return c.json({ error: "category-in-use" }, 409);
+    }
+    return c.json({ ok: true });
+  });
+
+  app.get("/v1/recipes", async (c) => {
+    return c.json({ recipes: await store.listRecipes(c.get("caller")) });
+  });
+
+  app.get("/v1/recipes/:id", async (c) => {
+    const recipe = await store.getRecipe(c.get("caller"), c.req.param("id"));
+    if (!recipe) {
+      return c.json({ error: "not-found" }, 404);
+    }
+    return c.json({ recipe });
+  });
+
+  app.post("/v1/recipes", async (c) => {
+    const parsed = recipeSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "invalid-recipe" }, 400);
+    }
+    const saved = await store.saveRecipe(c.get("caller"), assignServerIds(parsed.data, null));
+    if (saved === "unknown-category") {
+      return c.json({ error: "unknown-category" }, 400);
+    }
+    return c.json({ recipe: saved }, 201);
+  });
+
+  app.patch("/v1/recipes/:id", async (c) => {
+    const parsed = recipeSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "invalid-recipe" }, 400);
+    }
+    const existing = await store.getRecipe(c.get("caller"), c.req.param("id"));
+    if (!existing) {
+      return c.json({ error: "not-found" }, 404);
+    }
+    const saved = await store.saveRecipe(
+      c.get("caller"),
+      assignServerIds({ ...parsed.data, id: existing.id }, existing),
+    );
+    if (saved === "unknown-category") {
+      return c.json({ error: "unknown-category" }, 400);
+    }
+    return c.json({ recipe: saved });
+  });
+
+  app.delete("/v1/recipes/:id", async (c) => {
+    const removed = await store.deleteRecipe(c.get("caller"), c.req.param("id"));
+    if (!removed) {
+      return c.json({ error: "not-found" }, 404);
+    }
+    return c.json({ ok: true });
+  });
+
+  app.post("/v1/extraction-jobs", async (c) => {
+    const parsed = jobStart.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "invalid-job" }, 400);
+    }
+    const image = parsed.data.imageRefs[0];
+    if (!image) {
+      return c.json({ error: "invalid-job" }, 400);
+    }
+    const job = await store.startJob(c.get("caller"), {
+      sourceType: parsed.data.sourceType,
+      imageId: image.id,
+      path: image.path,
+    });
+    return c.json({ job }, 202);
+  });
+
+  app.get("/v1/extraction-jobs/:id", async (c) => {
+    const job = await store.getJob(c.get("caller"), c.req.param("id"));
+    if (!job) {
+      return c.json({ error: "not-found" }, 404);
+    }
+    return c.json({ job });
+  });
+
+  app.delete("/v1/account", async (c) => {
+    await store.deleteAccount(c.get("caller"));
+    return c.json({ ok: true });
+  });
+
+  return app;
+}
