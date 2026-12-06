@@ -29,6 +29,23 @@ type IngredientRow = {
 type StepRow = { id: string; order: number; text: string };
 type ImageRow = { id: string; path: string };
 
+export type EmbeddedRecipeRow = RecipeRow & {
+  ingredients: IngredientRow[] | null;
+  steps: StepRow[] | null;
+  recipe_categories: { category_id: string }[] | null;
+  recipe_images: ImageRow[] | null;
+};
+
+export function recipeFromEmbedded(row: EmbeddedRecipeRow): Recipe {
+  return recipeFromRows(
+    row,
+    row.ingredients ?? [],
+    row.steps ?? [],
+    (row.recipe_categories ?? []).map((link) => link.category_id),
+    row.recipe_images ?? [],
+  );
+}
+
 export function recipeFromRows(
   row: RecipeRow,
   ingredients: IngredientRow[],
