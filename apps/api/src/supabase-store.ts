@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { jobFromRow, recipeFromRows } from "./rows";
 import type { LibraryStore } from "./store";
+import { ownedUploadPath, pathBelongsToUser } from "./uploads";
 
 type Query = SupabaseClient;
 
@@ -263,6 +264,30 @@ export function createSupabaseStore(
     },
     async deleteAccount(caller) {
       await deleteAuthUser(caller.userId);
+    },
+    async createUpload(caller) {
+      const path = ownedUploadPath(caller.userId);
+      const { data, error } = await clientFor(caller.jwt)
+        .storage.from("recipe-images")
+        .createSignedUploadUrl(path);
+      await throwIfError(error);
+      if (!data) {
+        throw new Error("signed upload was empty");
+      }
+      return { path: data.path, token: data.token, signedUrl: data.signedUrl };
+    },
+    async signRead(caller, path) {
+      if (!pathBelongsToUser(caller.userId, path)) {
+        return "forbidden";
+      }
+      const { data, error } = await clientFor(caller.jwt)
+        .storage.from("recipe-images")
+        .createSignedUrl(path, 60 * 10);
+      await throwIfError(error);
+      if (!data?.signedUrl) {
+        throw new Error("signed read was empty");
+      }
+      return data.signedUrl;
     },
   };
 }

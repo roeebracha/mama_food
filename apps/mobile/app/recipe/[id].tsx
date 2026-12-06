@@ -1,8 +1,11 @@
 import { useLibrary, useRecipe } from "@/components/library-provider";
 import { Text } from "@/components/ui/text";
+import { apiBaseUrl, apiJson } from "@/lib/api/library";
+import { getSupabase } from "@/lib/auth/client";
 import { categoryNames, sourceLabel, timeSummary } from "@/lib/recipe-labels";
 import type { Ingredient } from "@mama/shared";
 import { Link, Stack, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import { Image, ScrollView, View } from "react-native";
 
 function recipeId(id: string | string[] | undefined): string | undefined {
@@ -46,14 +49,7 @@ export default function RecipeScreen() {
     <>
       <Stack.Screen options={{ title: recipe.title }} />
       <ScrollView className="bg-background flex-1" contentContainerClassName="gap-5 px-4 pb-10 pt-4">
-        {preview ? (
-          <Image
-            accessibilityIgnoresInvertColors
-            accessibilityLabel="התמונה המקורית"
-            source={{ uri: preview }}
-            style={{ width: "100%", height: 160, borderRadius: 12 }}
-          />
-        ) : null}
+        {original ? <RecipePhoto localUri={preview} path={original.path} /> : null}
         <View className="gap-1">
           <Text className="font-heebo-bold text-2xl">{recipe.title}</Text>
           {summary ? <Text className="text-muted-foreground">{summary}</Text> : null}
@@ -78,5 +74,45 @@ export default function RecipeScreen() {
         </View>
       </ScrollView>
     </>
+  );
+}
+
+function RecipePhoto({ path, localUri }: { path: string; localUri?: string }) {
+  const [remote, setRemote] = useState<string | null>(null);
+  const uri = localUri ?? remote ?? undefined;
+
+  useEffect(() => {
+    if (localUri || !apiBaseUrl()) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const token = (await getSupabase()?.auth.getSession())?.data.session?.access_token;
+      if (!token) {
+        return;
+      }
+      const body = await apiJson<{ signedUrl: string }>(
+        `/v1/images?path=${encodeURIComponent(path)}`,
+        token,
+      );
+      if (!cancelled) {
+        setRemote(body.signedUrl);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [localUri, path]);
+
+  if (!uri) {
+    return null;
+  }
+  return (
+    <Image
+      accessibilityIgnoresInvertColors
+      accessibilityLabel="התמונה המקורית"
+      source={{ uri }}
+      style={{ width: "100%", height: 160, borderRadius: 12 }}
+    />
   );
 }

@@ -419,6 +419,18 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 
 ---
 
+## ADR-015 — Recipe photos live in a private bucket
+
+**Status:** Accepted.
+
+**Context.** A recipe photo is personal. A public bucket URL would keep working after we rotate nothing, and it would be shareable by anyone who saw the JSON. ADR-004 already says we store a storage path, not a URL.
+
+**Decision.** The `recipe-images` bucket is private. Every object path is `users/{uid}/...`. Storage RLS allows select, insert, update, and delete only when the second folder equals `(select auth.uid())`. The API mints the path itself and returns a signed upload URL created with the user's JWT. The phone compresses to a JPEG at most 1600 pixels wide before that upload. A signed read URL is also minted by the API, and only when the path belongs to the caller. `recipe_images.path` stores that path.
+
+**Consequences.** The phone must be signed in and `EXPO_PUBLIC_API_URL` must be set for a photo to leave the device. Without those, the add flow keeps a local preview and a `users/local/...` path so the mock extraction still runs. Do not make the bucket public to simplify the image tag.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -437,3 +449,4 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 | 012 | Google sign-in only for now; the auth port can add Apple before a public iOS release |
 | 013 | Profile row from an auth trigger; starter categories from the API |
 | 014 | The API queries Postgres with the user JWT; the service role only deletes the auth user |
+| 015 | Recipe photos are a private bucket at `users/{uid}/...`; the API mints signed URLs |

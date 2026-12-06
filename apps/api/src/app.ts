@@ -176,6 +176,20 @@ export function createApp(store: LibraryStore, verify: (header: string | undefin
     return c.json({ job });
   });
 
+  app.post("/v1/uploads", async (c) => {
+    const upload = await store.createUpload(c.get("caller"));
+    return c.json(upload, 201);
+  });
+
+  app.get("/v1/images", async (c) => {
+    const path = c.req.query("path") ?? "";
+    const signedUrl = await store.signRead(c.get("caller"), path);
+    if (signedUrl === "forbidden") {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    return c.json({ signedUrl });
+  });
+
   app.delete("/v1/account", async (c) => {
     await store.deleteAccount(c.get("caller"));
     return c.json({ ok: true });
