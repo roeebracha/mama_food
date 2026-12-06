@@ -251,6 +251,9 @@
     // },
 
     "email": {
+      // Local stack only. Email and password are enabled here so `pnpm dev` can sign in
+      // without Google. The hosted project is not configured by this file. Google stays
+      // the only hosted provider and is not enabled in this local config.
       // Allow/disallow the email provider. When false, users can't sign up or sign in with email.
       // To block new signups only, set enable_signup = false under [auth] instead.
       "enabled": true,
