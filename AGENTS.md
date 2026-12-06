@@ -53,7 +53,7 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 - Google sign-in always sends a nonce. Hash the raw nonce with SHA-256 hex. If the ID token has no nonce claim, fail the sign-in. Do not skip nonce checks in Supabase unless a new ADR says so.
 - The dev sign-in button is gated by `isDevLoginEnabled` (ADR-018). It stays off in production and when the Supabase URL is not local. Do not point it at the hosted project.
 - A profile row is created by the auth trigger (`id` = `auth.users.id`). An authenticated user may update only `display_name` (ADR-013). Starter categories are inserted by `apps/api` at signup, not by SQL.
-- Deleting a category that still has recipes is rejected by the foreign key (`ON DELETE NO ACTION` on `recipe_categories.category_id`). Account deletion still cascades, because that check waits until the end of the statement.
+- Deleting a category that still has recipes is rejected by the foreign key (`ON DELETE NO ACTION` on `recipe_categories.category_id`). Account deletion clears that user's `recipe_categories` in `clear_recipe_categories_before_profile_delete` before the category cascade (ADR-013).
 - User profiles also store the provider and its subject id, copied from `auth.identities`, never from `user_metadata`.
 
 ## UI
