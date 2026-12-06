@@ -156,6 +156,36 @@ select is((select count(*) from public.recipe_images), 1::bigint, 'A reads their
 select is((select count(*) from public.extraction_jobs), 1::bigint, 'A reads their extraction job');
 select is((select count(*) from public.profiles), 1::bigint, 'A reads only their profile');
 
+select throws_ok(
+  $$ insert into public.extraction_jobs (user_id, status, source_type, source_path)
+     values (
+       '11111111-1111-4111-8111-111111111111',
+       'queued',
+       'photo',
+       'users/a/another.jpg'
+     ) $$,
+  '42501',
+  NULL,
+  'A cannot insert an extraction job'
+);
+
+select throws_ok(
+  $$ update public.extraction_jobs
+     set status = 'failed', error = 'no'
+     where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' $$,
+  '42501',
+  NULL,
+  'A cannot update an extraction job'
+);
+
+select throws_ok(
+  $$ delete from public.extraction_jobs
+     where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' $$,
+  '42501',
+  NULL,
+  'A cannot delete an extraction job'
+);
+
 reset role;
 select set_config(
   'request.jwt.claims',
