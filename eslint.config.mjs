@@ -1,4 +1,6 @@
 import eslint from "@eslint/js";
+import reactHooks from "eslint-plugin-react-hooks";
+import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
@@ -16,8 +18,15 @@ export default tseslint.config(
   },
   eslint.configs.recommended,
   {
+    files: ["**/*.{js,cjs}"],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: { ...globals.node },
+    },
+  },
+  {
     files: ["**/*.{ts,tsx}"],
-    extends: [tseslint.configs.recommended],
+    extends: [tseslint.configs.recommended, reactHooks.configs.flat.recommended],
     rules: {
       "@typescript-eslint/no-unused-vars": [
         "error",
