@@ -251,4 +251,21 @@ describe("api handlers", () => {
     });
     expect(later.status).toBe(202);
   });
+
+  it("rejects an extraction job whose image path is not the caller's", async () => {
+    const store = createMemoryStore();
+    const app = createApp(store, verify, { rateLimit: { max: 1, windowMs: 60_000 } });
+    const response = await app.request("/v1/extraction-jobs", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+      body: JSON.stringify({
+        sourceType: "photo",
+        imageRefs: [{ id: "img", path: "users/user-b/note.jpg" }],
+      }),
+    });
+    expect(response.status).toBe(400);
+    expect(await store.countRecentJobs({ userId: "user-a", jwt: "token-a" }, "2020-01-01T00:00:00.000Z")).toBe(
+      0,
+    );
+  });
 });

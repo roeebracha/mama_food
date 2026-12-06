@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 
 import type { Caller, LibraryStore } from "../store";
 import { draftFromModel, failJob, finishJob } from "./draft";
+import { RecipeImageReadError } from "./image-read";
 import { EXTRACTION_FAILED_MESSAGE, IMAGE_NOT_FOUND_MESSAGE, IMAGE_READ_FAILED_MESSAGE } from "./messages";
 
 export type ExtractionLog = (message: string, error: unknown) => void;
@@ -27,13 +28,24 @@ export async function runExtractionJob(input: {
   log?: ExtractionLog;
 }): Promise<ExtractionJob> {
   const log = input.log ?? defaultLog;
-  const processing = {
-    ...input.job,
-    status: "processing" as const,
-    updatedAt: new Date().toISOString(),
-  };
-  await input.store.saveJob(input.caller, processing);
+  // A scheduled run already claimed processing, including its updatedAt, so a
+  // slow download counts toward the stuck limit. Do not stamp that clock again.
+  const alreadyProcessing = input.job.status === "processing";
+  const processing = alreadyProcessing
+    ? input.job
+    : {
+        ...input.job,
+        status: "processing" as const,
+        updatedAt: new Date().toISOString(),
+      };
+  if (!alreadyProcessing) {
+    await input.store.saveJob(input.caller, processing);
+  }
   if (!input.bytes) {
+    log("extraction image missing", {
+      jobId: input.job.id,
+      path: input.job.imageRefs[0]?.path ?? "",
+    });
     const failed = failJob(processing, IMAGE_NOT_FOUND_MESSAGE);
     await input.store.saveJob(input.caller, failed);
     return failed;
@@ -77,14 +89,21 @@ export async function runScheduledExtraction(input: {
   log?: ExtractionLog;
 }): Promise<ExtractionJob> {
   const log = input.log ?? defaultLog;
-  const path = input.job.imageRefs[0]?.path ?? "";
+  const processing = {
+    ...input.job,
+    status: "processing" as const,
+    updatedAt: new Date().toISOString(),
+  };
+  await input.store.saveJob(input.caller, processing);
+  const path = processing.imageRefs[0]?.path ?? "";
   let bytes: Uint8Array | null = null;
   if (path) {
     try {
       bytes = await input.readImage(input.caller.jwt, path);
     } catch (error) {
-      log("extraction image read failed", error);
-      const current = (await input.store.getJob(input.caller, input.job.id)) ?? input.job;
+      const transient = error instanceof RecipeImageReadError && error.transient;
+      log(transient ? "extraction image read failed (transient)" : "extraction image read failed", error);
+      const current = (await input.store.getJob(input.caller, input.job.id)) ?? processing;
       if (current.status === "done" || current.status === "failed") {
         return current;
       }
@@ -96,7 +115,7 @@ export async function runScheduledExtraction(input: {
   return runExtractionJob({
     store: input.store,
     caller: input.caller,
-    job: input.job,
+    job: processing,
     bytes,
     modelId: input.modelId,
     callModel: input.callModel,

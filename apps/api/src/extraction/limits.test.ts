@@ -24,5 +24,8 @@ describe("extraction rate limit config", () => {
     expect(extractionRateLimitFromEnv({ EXTRACTION_RATE_WINDOW_SECONDS: "soon" }).windowMs).toBe(
       3_600_000,
     );
+    expect(
+      extractionRateLimitFromEnv({ EXTRACTION_RATE_WINDOW_SECONDS: "9007199254740991" }).windowMs,
+    ).toBe(3_600_000);
   });
 });

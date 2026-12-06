@@ -13,6 +13,7 @@ import { z } from "zod";
 import { extractionRateLimitFromEnv, type ExtractionRateLimit } from "./extraction/limits";
 import { RATE_LIMIT_MESSAGE } from "./extraction/messages";
 import type { Caller, LibraryStore } from "./store";
+import { pathBelongsToUser } from "./uploads";
 
 type Env = { Variables: { caller: Caller } };
 
@@ -174,6 +175,9 @@ export function createApp(
       return c.json({ error: "invalid-job" }, 400);
     }
     const caller = c.get("caller");
+    if (!pathBelongsToUser(caller.userId, image.path)) {
+      return c.json({ error: "invalid-job" }, 400);
+    }
     const since = new Date(now().getTime() - rateLimit.windowMs).toISOString();
     const recent = await store.countRecentJobs(caller, since);
     if (recent >= rateLimit.max) {
