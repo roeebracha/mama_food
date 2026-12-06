@@ -1,6 +1,11 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-import { jobFromRow, recipeFromRows } from "./rows";
+import { jobFromRow, recipeFromEmbedded, type EmbeddedRecipeRow } from "./rows";
+
+const RECIPE_EMBED =
+  "*, ingredients(*), steps(*), recipe_categories(category_id), recipe_images(id, path)";
+
+const UNKNOWN_CATEGORY = "UCATG";
 import type { LibraryStore } from "./store";
 import { ownedUploadPath, pathBelongsToUser } from "./uploads";
 
@@ -24,29 +29,17 @@ async function throwIfError(error: { message: string } | null): Promise<void> {
   }
 }
 
-async function ownedRecipe(db: Query, id: string) {
-  const { data, error } = await db.from("recipes").select("*").eq("id", id).maybeSingle();
+async function readRecipe(db: Query, id: string) {
+  const { data, error } = await db
+    .from("recipes")
+    .select(RECIPE_EMBED)
+    .eq("id", id)
+    .maybeSingle();
   await throwIfError(error);
   if (!data) {
     return null;
   }
-  const [ingredients, steps, links, images] = await Promise.all([
-    db.from("ingredients").select("*").eq("recipe_id", id),
-    db.from("steps").select("*").eq("recipe_id", id),
-    db.from("recipe_categories").select("category_id").eq("recipe_id", id),
-    db.from("recipe_images").select("id, path").eq("recipe_id", id),
-  ]);
-  await throwIfError(ingredients.error);
-  await throwIfError(steps.error);
-  await throwIfError(links.error);
-  await throwIfError(images.error);
-  return recipeFromRows(
-    data,
-    ingredients.data ?? [],
-    steps.data ?? [],
-    (links.data ?? []).map((link) => link.category_id as string),
-    images.data ?? [],
-  );
+  return recipeFromEmbedded(data as EmbeddedRecipeRow);
 }
 
 export function createSupabaseStore(
@@ -113,6 +106,9 @@ export function createSupabaseStore(
         return "in-use";
       }
       const { data, error: deleteError } = await db.from("categories").delete().eq("id", id).select("id");
+      if (deleteError?.code === "23503") {
+        return "in-use";
+      }
       await throwIfError(deleteError);
       return data && data.length > 0 ? "ok" : "missing";
     },
@@ -134,105 +130,28 @@ export function createSupabaseStore(
       return this.listCategories(caller);
     },
     async listRecipes(caller) {
-      const db = clientFor(caller.jwt);
-      const { data, error } = await db.from("recipes").select("id").order("updated_at", { ascending: false });
+      const { data, error } = await clientFor(caller.jwt)
+        .from("recipes")
+        .select(RECIPE_EMBED)
+        .order("updated_at", { ascending: false });
       await throwIfError(error);
-      const recipes = [];
-      for (const row of data ?? []) {
-        const recipe = await ownedRecipe(db, row.id as string);
-        if (recipe) {
-          recipes.push(recipe);
-        }
-      }
-      return recipes;
+      return (data ?? []).map((row) => recipeFromEmbedded(row as EmbeddedRecipeRow));
     },
     async getRecipe(caller, id) {
-      return ownedRecipe(clientFor(caller.jwt), id);
+      return readRecipe(clientFor(caller.jwt), id);
     },
     async saveRecipe(caller, recipe) {
       const db = clientFor(caller.jwt);
-      if (recipe.categoryIds.length > 0) {
-        const { data, error } = await db.from("categories").select("id").in("id", recipe.categoryIds);
-        await throwIfError(error);
-        if ((data ?? []).length !== new Set(recipe.categoryIds).size) {
-          return "unknown-category";
-        }
+      const { error } = await db.rpc("save_recipe", { p_recipe: recipe });
+      if (error?.code === UNKNOWN_CATEGORY) {
+        return "unknown-category";
       }
-      const { error } = await db.from("recipes").upsert({
-        id: recipe.id,
-        user_id: caller.userId,
-        title: recipe.title,
-        servings: recipe.servings,
-        prep_time_minutes: recipe.prepTimeMinutes,
-        cook_time_minutes: recipe.cookTimeMinutes,
-        source_type: recipe.sourceType,
-        notes: recipe.notes,
-        tags: recipe.tags,
-        created_at: recipe.createdAt,
-        updated_at: recipe.updatedAt,
-      });
       await throwIfError(error);
-      await throwIfError((await db.from("ingredients").delete().eq("recipe_id", recipe.id)).error);
-      await throwIfError((await db.from("steps").delete().eq("recipe_id", recipe.id)).error);
-      await throwIfError((await db.from("recipe_categories").delete().eq("recipe_id", recipe.id)).error);
-      await throwIfError((await db.from("recipe_images").delete().eq("recipe_id", recipe.id)).error);
-      if (recipe.ingredients.length > 0) {
-        await throwIfError(
-          (
-            await db.from("ingredients").insert(
-              recipe.ingredients.map((ingredient, index) => ({
-                id: ingredient.id,
-                recipe_id: recipe.id,
-                position: index + 1,
-                quantity: ingredient.quantity,
-                unit: ingredient.unit,
-                name: ingredient.name,
-                note: ingredient.note,
-              })),
-            )
-          ).error,
-        );
+      const saved = await readRecipe(db, recipe.id);
+      if (!saved) {
+        throw new Error("save_recipe returned no row");
       }
-      if (recipe.steps.length > 0) {
-        await throwIfError(
-          (
-            await db.from("steps").insert(
-              recipe.steps.map((step) => ({
-                id: step.id,
-                recipe_id: recipe.id,
-                order: step.order,
-                text: step.text,
-              })),
-            )
-          ).error,
-        );
-      }
-      if (recipe.categoryIds.length > 0) {
-        await throwIfError(
-          (
-            await db.from("recipe_categories").insert(
-              recipe.categoryIds.map((categoryId) => ({
-                recipe_id: recipe.id,
-                category_id: categoryId,
-              })),
-            )
-          ).error,
-        );
-      }
-      if (recipe.originalImages.length > 0) {
-        await throwIfError(
-          (
-            await db.from("recipe_images").insert(
-              recipe.originalImages.map((image) => ({
-                id: image.id,
-                recipe_id: recipe.id,
-                path: image.path,
-              })),
-            )
-          ).error,
-        );
-      }
-      return recipe;
+      return saved;
     },
     async deleteRecipe(caller, id) {
       const { data, error } = await clientFor(caller.jwt).from("recipes").delete().eq("id", id).select("id");
