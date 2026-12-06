@@ -1,13 +1,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { jobFromRow, recipeFromEmbedded, type EmbeddedRecipeRow } from "./rows";
+import type { LibraryStore } from "./store";
+import { ownedUploadPath, pathBelongsToUser } from "./uploads";
 
 const RECIPE_EMBED =
   "*, ingredients(*), steps(*), recipe_categories(category_id), recipe_images(id, path)";
 
 const UNKNOWN_CATEGORY = "UCATG";
-import type { LibraryStore } from "./store";
-import { ownedUploadPath, pathBelongsToUser } from "./uploads";
 
 type Query = SupabaseClient;
 
@@ -19,6 +19,17 @@ function userClient(jwt: string): Query {
   }
   return createClient(url, anonKey, {
     global: { headers: { Authorization: `Bearer ${jwt}` } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
+function serviceRoleClient(): Query {
+  const url = process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) {
+    throw new Error("missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
+  }
+  return createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }
@@ -53,6 +64,7 @@ export async function readRecipeImage(jwt: string, path: string): Promise<Uint8A
 export function createSupabaseStore(
   deleteAuthUser: (userId: string) => Promise<void>,
   clientFor: (jwt: string) => Query = userClient,
+  serviceFor: () => Query = serviceRoleClient,
 ): LibraryStore {
   return {
     async listCategories(caller) {
@@ -167,7 +179,7 @@ export function createSupabaseStore(
       return Boolean(data && data.length > 0);
     },
     async startJob(caller, input) {
-      const { data, error } = await clientFor(caller.jwt)
+      const { data, error } = await serviceFor()
         .from("extraction_jobs")
         .insert({
           user_id: caller.userId,
@@ -181,7 +193,7 @@ export function createSupabaseStore(
       return jobFromRow(data);
     },
     async saveJob(caller, job) {
-      const { error } = await clientFor(caller.jwt)
+      const { error } = await serviceFor()
         .from("extraction_jobs")
         .update({
           status: job.status,
@@ -189,7 +201,8 @@ export function createSupabaseStore(
           error: job.error,
           updated_at: job.updatedAt,
         })
-        .eq("id", job.id);
+        .eq("id", job.id)
+        .eq("user_id", caller.userId);
       await throwIfError(error);
     },
     async getJob(caller, id) {
@@ -232,18 +245,8 @@ export function createSupabaseStore(
 }
 
 export function createServiceRoleDeleter(): (userId: string) => Promise<void> {
-  const url = process.env.SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceRoleKey) {
-    return async () => {
-      throw new Error("missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
-    };
-  }
-  const admin = createClient(url, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
   return async (userId) => {
-    const { error } = await admin.auth.admin.deleteUser(userId);
+    const { error } = await serviceRoleClient().auth.admin.deleteUser(userId);
     if (error) {
       throw new Error(error.message);
     }
