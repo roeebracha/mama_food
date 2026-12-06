@@ -1,4 +1,5 @@
 import { getSupabase, supabasePublicConfig } from "@/lib/auth/client";
+import { signInWithLocalDev } from "@/lib/auth/dev-login";
 import { createGoogleIdTokenProvider, googleAuthConfigured, newNonce } from "@/lib/auth/google";
 import {
   establishSession,
@@ -10,6 +11,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNo
 
 type AuthContextValue = AuthState & {
   signIn: () => Promise<void>;
+  signInDev: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -64,6 +66,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           return { userId: data.user.id };
         });
+      },
+      signInDev: async () => {
+        const supabase = getSupabase();
+        if (!supabase) {
+          throw new Error("dev-login-disabled");
+        }
+        await signInWithLocalDev(
+          { dev: __DEV__, supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL },
+          (credentials) => supabase.auth.signInWithPassword(credentials),
+        );
       },
       signOut: async () => {
         const supabase = getSupabase();

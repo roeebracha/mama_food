@@ -29,6 +29,23 @@ The mobile app, once it exists:
 pnpm --filter @mama/mobile start
 ```
 
+## הרצה מקומית
+
+צריך Docker Desktop ואת Supabase CLI (גרסה 3.5). גוגל לא עובד מול הסטאק המקומי. נכנסים עם כפתור "כניסת פיתוח".
+
+הסיסמה המקומית, רק לזרע המקומי, היא `mama-local` למשתמשת `dev@mama.local`. זו לא סיסמה של סביבת אמת.
+
+```sh
+pnpm install
+cp apps/api/.env.local.example apps/api/.env.local
+cp apps/mobile/.env.local.example apps/mobile/.env.local
+pnpm dev
+```
+
+`pnpm dev` בודק ש-Docker רץ, מריץ `supabase start` ואז `supabase db reset` (מיגרציות וזרע), ומפעיל את ה-API ואת Expo. אם מפתחות ה-anon עדיין ריקים, הפקודה מדפיסה `supabase status`. מעתיקים משם את `anon` ואת `service_role` לקבצי `.env.local` ומריצים שוב `pnpm dev`.
+
+פותחים את האפליקציה ב-Expo Go ולוחצים "כניסת פיתוח".
+
 ## Secrets
 
 Copy `.env.example` to `.env` and fill values locally. Do not commit `.env`. The service-role key and the AI Gateway key are server-only. The phone never calls a model.

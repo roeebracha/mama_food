@@ -461,6 +461,18 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 ---
 
+## ADR-018 — Local development uses email sign-in
+
+**Status:** Accepted.
+
+**Context.** Google sign-in needs a real OAuth client and does not run against the local Supabase stack. A developer still needs to open the app, sign in, and see recipes.
+
+**Decision.** `pnpm dev` starts Dockerized Supabase, resets the database, and runs the API and Expo. The local config allows email and password. Google is not enabled there, and this file does not change the hosted project. `supabase/seed.sql` inserts one local user through `auth.users` and `auth.identities` so the profile triggers run, plus a few Hebrew recipes. The password is documented in the README. It is a local seed, not a hosted secret. The sign-in screen shows "כניסת פיתוח" only when `isDevLoginEnabled` is true: a dev build and a Supabase URL on localhost, loopback, or a private LAN address. A production build, and a dev build pointed at a hosted URL, do not get a working path.
+
+**Consequences.** Do not enable this button for a hosted project URL. Do not commit `.env.local`. Copy the anon and service-role values from `supabase status`.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -482,3 +494,4 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 | 015 | Recipe photos are a private bucket at `users/{uid}/...`; the API mints signed URLs |
 | 016 | Extraction is a server job through AI Gateway; the draft must pass the shared zod schema |
 | 017 | Recipe writes go through `save_recipe` in one transaction |
+| 018 | Local development uses email sign-in; the dev button only appears for a local URL |
