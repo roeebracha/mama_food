@@ -3,7 +3,7 @@ import { waitUntil } from "@vercel/functions";
 
 import { createApp } from "./app";
 import { callGatewayModel } from "./extraction/gateway";
-import { runExtractionJob } from "./extraction/worker";
+import { runScheduledExtraction } from "./extraction/worker";
 import { createServiceRoleDeleter, createSupabaseStore, readRecipeImage } from "./supabase-store";
 import type { Caller } from "./store";
 
@@ -44,18 +44,14 @@ export function createProductionApp() {
   const store = createSupabaseStore(createServiceRoleDeleter());
   return createApp(store, verify, {
     schedule(caller, job) {
-      const path = job.imageRefs[0]?.path ?? "";
-      const task = (async () => {
-        const bytes = path ? await readRecipeImage(caller.jwt, path) : null;
-        await runExtractionJob({
-          store,
-          caller,
-          job,
-          bytes,
-          modelId: process.env.EXTRACTION_MODEL,
-          callModel: callGatewayModel,
-        });
-      })();
+      const task = runScheduledExtraction({
+        store,
+        caller,
+        job,
+        readImage: readRecipeImage,
+        modelId: process.env.EXTRACTION_MODEL,
+        callModel: callGatewayModel,
+      });
       retainBackgroundWork(task);
     },
   });

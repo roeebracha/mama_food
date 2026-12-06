@@ -2,6 +2,19 @@ begin;
 
 select no_plan();
 
+select has_index(
+  'public',
+  'extraction_jobs',
+  'extraction_jobs_user_created_idx',
+  'extraction jobs are indexed by user and created_at'
+);
+select hasnt_index(
+  'public',
+  'extraction_jobs',
+  'extraction_jobs_user_id_idx',
+  'the single-column user index was replaced'
+);
+
 select ok(
   has_table_privilege('authenticated', 'public.extraction_jobs', 'SELECT'),
   'authenticated can select extraction jobs'
