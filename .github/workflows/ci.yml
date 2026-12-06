@@ -50,7 +50,18 @@ jobs:
           version: 3.5.0
 
       - name: Start local Supabase
-        run: supabase start
+        run: |
+          ok=0
+          for attempt in 1 2 3; do
+            if supabase start; then
+              ok=1
+              break
+            fi
+            echo "supabase start failed (attempt ${attempt})"
+            supabase stop --no-backup || true
+            sleep 5
+          done
+          test "$ok" = 1
 
       - name: pgTAP
         run: supabase test db
