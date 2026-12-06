@@ -55,18 +55,12 @@ select is(
   'B cannot see A object'
 );
 
-select is(
-  (
-    with deleted as (
-      delete from storage.objects
-      where name = 'users/11111111-1111-4111-8111-111111111111/note.jpg'
-      returning 1
-    )
-    select count(*) from deleted
-  ),
-  0::bigint,
-  'B deletes nothing of A'
-);
+with deleted as (
+  delete from storage.objects
+  where name = 'users/11111111-1111-4111-8111-111111111111/note.jpg'
+  returning 1
+)
+select is((select count(*) from deleted), 0::bigint, 'B deletes nothing of A');
 
 select finish();
 
