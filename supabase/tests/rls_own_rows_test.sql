@@ -71,6 +71,7 @@ select throws_ok(
   $$ insert into public.recipes (user_id, title, source_type, servings)
      values ('11111111-1111-4111-8111-111111111111', 'bad', 'manual', 0) $$,
   '23514',
+  NULL,
   'servings must be null or positive'
 );
 
@@ -81,6 +82,7 @@ select throws_ok(
   $$ insert into public.ingredients (recipe_id, position, quantity, name)
      values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 1, -1, 'מלח') $$,
   '23514',
+  NULL,
   'quantity cannot be negative'
 );
 
@@ -88,6 +90,7 @@ select throws_ok(
   $$ insert into public.recipe_images (recipe_id, path)
      values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'https://example.com/a.jpg') $$,
   '23514',
+  NULL,
   'image path cannot be an https URL'
 );
 
@@ -100,6 +103,7 @@ select throws_ok(
        'users/a/note.jpg'
      ) $$,
   '23514',
+  NULL,
   'a done job requires a result'
 );
 
@@ -167,32 +171,21 @@ select is(
   'B cannot read A profile'
 );
 
-select is(
-  (
-    with updated as (
-      update public.recipes set title = 'גנוב' where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' returning 1
-    )
-    select count(*) from updated
-  ),
-  0::bigint,
-  'B cannot update A recipe'
-);
+with updated as (
+  update public.recipes set title = 'גנוב' where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' returning 1
+)
+select is((select count(*) from updated), 0::bigint, 'B cannot update A recipe');
 
-select is(
-  (
-    with deleted as (
-      delete from public.categories where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' returning 1
-    )
-    select count(*) from deleted
-  ),
-  0::bigint,
-  'B cannot delete A category'
-);
+with deleted as (
+  delete from public.categories where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' returning 1
+)
+select is((select count(*) from deleted), 0::bigint, 'B cannot delete A category');
 
 select throws_ok(
   $$ insert into public.recipes (user_id, title, source_type)
      values ('11111111-1111-4111-8111-111111111111', 'גנוב', 'manual') $$,
   '42501',
+  NULL,
   'B cannot insert a recipe as A'
 );
 
@@ -200,6 +193,7 @@ select throws_ok(
   $$ insert into public.ingredients (recipe_id, position, name)
      values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 2, 'גנוב') $$,
   '42501',
+  NULL,
   'B cannot insert an ingredient on A recipe'
 );
 
@@ -207,6 +201,7 @@ select throws_ok(
   $$ insert into public.steps (recipe_id, "order", text)
      values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 2, 'גנוב') $$,
   '42501',
+  NULL,
   'B cannot insert a step on A recipe'
 );
 
@@ -214,6 +209,7 @@ select throws_ok(
   $$ insert into public.recipe_images (recipe_id, path)
      values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'users/b/stolen.jpg') $$,
   '42501',
+  NULL,
   'B cannot insert an image on A recipe'
 );
 
@@ -224,21 +220,16 @@ select throws_ok(
        'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
      ) $$,
   '42501',
+  NULL,
   'B cannot attach A category'
 );
 
-select is(
-  (
-    with updated as (
-      update public.profiles set display_name = 'גנוב'
-      where id = '11111111-1111-4111-8111-111111111111'
-      returning 1
-    )
-    select count(*) from updated
-  ),
-  0::bigint,
-  'B cannot update A profile'
-);
+with updated as (
+  update public.profiles set display_name = 'גנוב'
+  where id = '11111111-1111-4111-8111-111111111111'
+  returning 1
+)
+select is((select count(*) from updated), 0::bigint, 'B cannot update A profile');
 
 select throws_ok(
   $$ insert into public.extraction_jobs (user_id, status, source_type, source_path)
@@ -249,6 +240,7 @@ select throws_ok(
        'users/b/stolen.jpg'
      ) $$,
   '42501',
+  NULL,
   'B cannot insert an extraction job as A'
 );
 
