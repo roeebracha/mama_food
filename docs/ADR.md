@@ -447,6 +447,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Consequences.** The phone still does not import the AI SDK. A missing model id or a schema failure is a failed job with a Hebrew error, not a crash of the request that created the job. Photos for the eval are not committed.
 
+**Update.** `waitUntil` from `@vercel/functions` does nothing when there is no Vercel request context: it returns, and it does not hold the promise. `retainBackgroundWork` still calls it for production, then keeps the same promise itself. The local dev server is a long-lived process, so that is what lets a job finish after the 202. `pnpm --filter @mama/api eval` loads `apps/api/.env.local` when the file exists. A blank `EXTRACTION_EVAL_MODELS` still means the default trio.
+
 ---
 
 ## ADR-017 — A recipe write is one database function
@@ -471,6 +473,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Consequences.** Do not enable this button for a hosted project URL. Do not commit `.env.local`. Copy the anon and service-role values from `supabase status`.
 
+**Update.** `pnpm dev` keeps Expo in the foreground so `w`, `i`, `a`, and `r` work, and stops the API process group when that process exits. `pnpm dev:phone` is the physical-phone path. It detects a private LAN address — on macOS the hardware ports and `en0`/`en1` before a default route, so a VPN tunnel does not win; elsewhere the source address of the default route, skipping tunnel interfaces — and sets `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_API_URL` on the Expo process only. `.env.local` is not rewritten. The API keeps talking to Supabase at `127.0.0.1` from its own env file, and the dev server binds `0.0.0.0` so the phone can reach it. `isDevLoginEnabled` already treats a private LAN host as local when `dev` is true, so the button shows in phone mode. A production build still passes `dev: false`, including for a LAN URL. A public address stays off.
+
 ---
 
 ## Index
@@ -494,4 +498,4 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 | 015 | Recipe photos are a private bucket at `users/{uid}/...`; the API mints signed URLs |
 | 016 | Extraction is a server job through AI Gateway; the draft must pass the shared zod schema |
 | 017 | Recipe writes go through `save_recipe` in one transaction |
-| 018 | Local development uses email sign-in; the dev button only appears for a local URL |
+| 018 | Local development uses email sign-in; the dev button only appears for a local or private LAN URL in a dev build; phone mode does not edit `.env.local` |

@@ -17,6 +17,9 @@ export function isDevLoginEnabled(input: {
   return isLocalHostname(hostname);
 }
 
+// A private LAN host counts as local so `pnpm dev:phone` can show the button.
+// Production still passes dev: false, so that URL has no working path there.
+
 function isLocalHostname(hostname: string): boolean {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
