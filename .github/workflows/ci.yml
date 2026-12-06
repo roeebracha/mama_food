@@ -49,6 +49,7 @@ jobs:
         with:
           version: 3.5.0
 
+      # A lost runner can fail this step before logs are uploaded. The loop also clears a stuck port.
       - name: Start local Supabase
         run: |
           free_supabase_ports() {
