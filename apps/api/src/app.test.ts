@@ -1,0 +1,182 @@
+import { recipeSchema, type Recipe } from "@mama/shared";
+import { describe, expect, it } from "vitest";
+
+import { createApp } from "./app";
+import { createMemoryStore } from "./memory-store";
+import type { Caller } from "./store";
+
+const tokens: Record<string, string> = {
+  "token-a": "user-a",
+  "token-b": "user-b",
+};
+
+function verify(header: string | undefined): Promise<Caller | null> {
+  const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
+  const userId = tokens[token];
+  if (!userId) {
+    return Promise.resolve(null);
+  }
+  return Promise.resolve({ userId, jwt: token });
+}
+
+function recipe(categoryId: string, title = "שקשוקה"): Recipe {
+  const now = "2026-12-06T08:00:00.000Z";
+  return recipeSchema.parse({
+    id: "client-id",
+    title,
+    servings: 2,
+    prepTimeMinutes: 10,
+    cookTimeMinutes: null,
+    categoryIds: [categoryId],
+    tags: ["בוקר"],
+    sourceType: "manual",
+    originalImages: [{ id: "img", path: "users/user-a/note.jpg" }],
+    notes: null,
+    createdAt: now,
+    updatedAt: now,
+    ingredients: [{ id: "ing", quantity: 2, unit: null, name: "ביצים", note: null }],
+    steps: [{ id: "step", order: 1, text: "לטגן." }],
+  });
+}
+
+describe("api handlers", () => {
+  it("rejects a missing token", async () => {
+    const app = createApp(createMemoryStore(), verify);
+    const response = await app.request("/v1/recipes");
+    expect(response.status).toBe(401);
+  });
+
+  it("seeds starter categories once and keeps each account separate", async () => {
+    const app = createApp(createMemoryStore(), verify);
+    const first = await app.request("/v1/bootstrap", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a" },
+    });
+    const seeded = (await first.json()) as { categories: { id: string; name: string }[] };
+    expect(seeded.categories.map((category) => category.name)).toEqual([
+      "של סבתא",
+      "שבת וחג",
+      "מהיר ליום חול",
+      "אפייה",
+      "סלטים",
+      "מרקים",
+    ]);
+    const second = await app.request("/v1/bootstrap", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a" },
+    });
+    const again = (await second.json()) as { categories: { id: string }[] };
+    expect(again.categories.map((category) => category.id)).toEqual(
+      seeded.categories.map((category) => category.id),
+    );
+
+    const other = await app.request("/v1/categories", {
+      headers: { authorization: "Bearer token-b" },
+    });
+    expect(await other.json()).toEqual({ categories: [] });
+  });
+
+  it("saves a recipe for its owner and hides it from everyone else", async () => {
+    const app = createApp(createMemoryStore(), verify);
+    const boot = await app.request("/v1/bootstrap", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a" },
+    });
+    const categories = ((await boot.json()) as { categories: { id: string }[] }).categories;
+    const categoryId = categories[0]?.id;
+    expect(categoryId).toBeTruthy();
+
+    const created = await app.request("/v1/recipes", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+      body: JSON.stringify(recipe(categoryId!)),
+    });
+    expect(created.status).toBe(201);
+    const saved = ((await created.json()) as { recipe: Recipe }).recipe;
+    expect(saved.id).not.toBe("client-id");
+    expect(saved.title).toBe("שקשוקה");
+
+    const hidden = await app.request(`/v1/recipes/${saved.id}`, {
+      headers: { authorization: "Bearer token-b" },
+    });
+    expect(hidden.status).toBe(404);
+
+    const listed = await app.request("/v1/recipes", {
+      headers: { authorization: "Bearer token-b" },
+    });
+    expect(await listed.json()).toEqual({ recipes: [] });
+  });
+
+  it("refuses to delete a category that still has a recipe", async () => {
+    const app = createApp(createMemoryStore(), verify);
+    const boot = await app.request("/v1/bootstrap", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a" },
+    });
+    const categoryId = ((await boot.json()) as { categories: { id: string }[] }).categories[0]!.id;
+    await app.request("/v1/recipes", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+      body: JSON.stringify(recipe(categoryId)),
+    });
+    const blocked = await app.request(`/v1/categories/${categoryId}`, {
+      method: "DELETE",
+      headers: { authorization: "Bearer token-a" },
+    });
+    expect(blocked.status).toBe(409);
+  });
+
+  it("rejects a recipe that fails the shared schema", async () => {
+    const app = createApp(createMemoryStore(), verify);
+    const response = await app.request("/v1/recipes", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+      body: JSON.stringify({ title: "" }),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it("starts an extraction job and returns it only to its owner", async () => {
+    const app = createApp(createMemoryStore(), verify);
+    const started = await app.request("/v1/extraction-jobs", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+      body: JSON.stringify({
+        sourceType: "handwritten",
+        imageRefs: [{ id: "img-1", path: "users/user-a/note.jpg" }],
+      }),
+    });
+    expect(started.status).toBe(202);
+    const job = ((await started.json()) as { job: { id: string; status: string; result: null } }).job;
+    expect(job.status).toBe("queued");
+    expect(job.result).toBeNull();
+
+    const fetched = await app.request(`/v1/extraction-jobs/${job.id}`, {
+      headers: { authorization: "Bearer token-a" },
+    });
+    expect(fetched.status).toBe(200);
+
+    const hidden = await app.request(`/v1/extraction-jobs/${job.id}`, {
+      headers: { authorization: "Bearer token-b" },
+    });
+    expect(hidden.status).toBe(404);
+  });
+
+  it("deletes the account through the admin port", async () => {
+    const store = createMemoryStore();
+    const app = createApp(store, verify);
+    await app.request("/v1/bootstrap", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a" },
+    });
+    const deleted = await app.request("/v1/account", {
+      method: "DELETE",
+      headers: { authorization: "Bearer token-a" },
+    });
+    expect(deleted.status).toBe(200);
+    const after = await app.request("/v1/categories", {
+      headers: { authorization: "Bearer token-a" },
+    });
+    expect(await after.json()).toEqual({ categories: [] });
+  });
+});

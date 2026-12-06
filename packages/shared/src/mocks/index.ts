@@ -1,2 +1,2 @@
-export { mockCategories } from "./categories";
+export { mockCategories, starterCategories } from "./categories";
 export { mockRecipes } from "./recipes";

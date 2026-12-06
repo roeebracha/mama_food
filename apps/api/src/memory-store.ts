@@ -1,0 +1,125 @@
+import { extractionJobSchema, type Category, type ExtractionJob, type Recipe } from "@mama/shared";
+
+import type { LibraryStore } from "./store";
+
+type Bucket = {
+  categories: Category[];
+  recipes: Recipe[];
+  jobs: ExtractionJob[];
+};
+
+function bucket(map: Map<string, Bucket>, userId: string): Bucket {
+  const existing = map.get(userId);
+  if (existing) {
+    return existing;
+  }
+  const created: Bucket = { categories: [], recipes: [], jobs: [] };
+  map.set(userId, created);
+  return created;
+}
+
+export function createMemoryStore(): LibraryStore {
+  const users = new Map<string, Bucket>();
+
+  return {
+    async listCategories(caller) {
+      return [...bucket(users, caller.userId).categories].sort(
+        (left, right) => left.sortOrder - right.sortOrder,
+      );
+    },
+    async createCategory(caller, name) {
+      const data = bucket(users, caller.userId);
+      if (data.categories.some((category) => category.name === name)) {
+        return "duplicate";
+      }
+      const sortOrder = data.categories.reduce((max, category) => Math.max(max, category.sortOrder), -1);
+      const category: Category = { id: crypto.randomUUID(), name, sortOrder: sortOrder + 1 };
+      data.categories.push(category);
+      return category;
+    },
+    async renameCategory(caller, id, name) {
+      const data = bucket(users, caller.userId);
+      const current = data.categories.find((category) => category.id === id);
+      if (!current) {
+        return "missing";
+      }
+      if (data.categories.some((category) => category.id !== id && category.name === name)) {
+        return "duplicate";
+      }
+      current.name = name;
+      return "ok";
+    },
+    async deleteCategory(caller, id) {
+      const data = bucket(users, caller.userId);
+      if (!data.categories.some((category) => category.id === id)) {
+        return "missing";
+      }
+      if (data.recipes.some((recipe) => recipe.categoryIds.includes(id))) {
+        return "in-use";
+      }
+      data.categories = data.categories.filter((category) => category.id !== id);
+      return "ok";
+    },
+    async bootstrap(caller, starters) {
+      const data = bucket(users, caller.userId);
+      if (data.categories.length > 0) {
+        return [...data.categories].sort((left, right) => left.sortOrder - right.sortOrder);
+      }
+      data.categories = starters.map((starter) => ({
+        id: crypto.randomUUID(),
+        name: starter.name,
+        sortOrder: starter.sortOrder,
+      }));
+      return [...data.categories];
+    },
+    async listRecipes(caller) {
+      return [...bucket(users, caller.userId).recipes].sort((left, right) =>
+        right.updatedAt.localeCompare(left.updatedAt),
+      );
+    },
+    async getRecipe(caller, id) {
+      return bucket(users, caller.userId).recipes.find((recipe) => recipe.id === id) ?? null;
+    },
+    async saveRecipe(caller, recipe) {
+      const data = bucket(users, caller.userId);
+      const known = new Set(data.categories.map((category) => category.id));
+      if (recipe.categoryIds.some((id) => !known.has(id))) {
+        return "unknown-category";
+      }
+      const index = data.recipes.findIndex((item) => item.id === recipe.id);
+      if (index === -1) {
+        data.recipes.push(recipe);
+      } else {
+        data.recipes[index] = recipe;
+      }
+      return recipe;
+    },
+    async deleteRecipe(caller, id) {
+      const data = bucket(users, caller.userId);
+      const before = data.recipes.length;
+      data.recipes = data.recipes.filter((recipe) => recipe.id !== id);
+      return data.recipes.length !== before;
+    },
+    async startJob(caller, input) {
+      const now = new Date().toISOString();
+      const job = extractionJobSchema.parse({
+        id: crypto.randomUUID(),
+        status: "queued",
+        sourceType: input.sourceType,
+        imageRefs: [{ id: input.imageId, path: input.path }],
+        result: null,
+        error: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      bucket(users, caller.userId).jobs.push(job);
+      return job;
+    },
+    async getJob(caller, id) {
+      return bucket(users, caller.userId).jobs.find((job) => job.id === id) ?? null;
+    },
+    async deleteAccount(caller) {
+      users.delete(caller.userId);
+    },
+  };
+}

@@ -12,7 +12,7 @@ The interface is Hebrew and right-to-left. Do not ship an LTR screen, an English
 
 ```
 apps/mobile        Expo client (React Native).
-apps/api           Our HTTP API, hosted on Vercel. Added when that PR starts.
+apps/api           HTTP API on Vercel. User JWT in, RLS on the query. Service role only deletes the auth user.
 packages/shared    Domain contract: zod schemas, types, Hebrew fixtures.
 supabase/          Local Supabase config, SQL migrations, and pgTAP tests.
 ```
@@ -36,14 +36,17 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 
 - Secrets live in environment variables only.
 - Commit `.env.example` with empty values. Never commit `.env` or a real key, URL of a live project, or connection string.
-- `EXPO_PUBLIC_*` is compiled into the mobile binary. The only values allowed there are the Supabase URL and the anon key, and only once auth is actually wired. The anon key is not a secret, and it is still not committed with a real project.
+- `EXPO_PUBLIC_*` is compiled into the mobile binary. Allowed there: the Supabase URL, the anon key, the API base URL, and the Google client IDs. Those are public identifiers. They are still not committed with a real value.
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY` are the same project values, read by `apps/api`. The API does not read `EXPO_PUBLIC_*`.
 - `SUPABASE_SERVICE_ROLE_KEY` and `AI_GATEWAY_API_KEY` are read by `apps/api` only. Do not import them from `apps/mobile`.
 
 ## Client boundary
 
 - The mobile app never calls a model provider, an AI SDK, or AI Gateway. Extraction is an async job. The app sends a job and reads status. See ADR-006.
 - Supabase is Postgres + Auth + Storage only. No Edge Functions. Business logic belongs in `apps/api`. See ADR-004.
-- When the API is built, ordinary reads and writes use the user's JWT so RLS runs. The service role is for operations a user-scoped query cannot do, such as deleting the auth user.
+- Ordinary API reads and writes use the user's JWT so RLS runs. The service role is only for deleting the auth user (ADR-014).
+- A recipe save calls `public.save_recipe` once. Do not write the child tables as separate requests (ADR-015). A category delete that hits foreign key `23503` is "in use".
+- The Vercel project uses the repository root. `api/index.ts` is the function and it delegates to `apps/api`.
 - Persist storage paths, not full image URLs.
 - The current sign-in provider is Google only. Keep a provider port so Sign in with Apple can be added before a public iOS release (ADR-012). Do not hard-code Google outside that adapter.
 - A profile row is created by the auth trigger (`id` = `auth.users.id`). Starter categories are inserted by `apps/api` at signup, not by SQL (ADR-013).

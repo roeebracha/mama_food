@@ -1,0 +1,206 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+import { jobFromRow, recipeFromEmbedded, type EmbeddedRecipeRow } from "./rows";
+
+const RECIPE_EMBED =
+  "*, ingredients(*), steps(*), recipe_categories(category_id), recipe_images(id, path)";
+
+const UNKNOWN_CATEGORY = "UCATG";
+import type { LibraryStore } from "./store";
+
+type Query = SupabaseClient;
+
+function userClient(jwt: string): Query {
+  const url = process.env.SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  if (!url || !anonKey) {
+    throw new Error("missing SUPABASE_URL or SUPABASE_ANON_KEY");
+  }
+  return createClient(url, anonKey, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
+async function throwIfError(error: { message: string } | null): Promise<void> {
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+async function readRecipe(db: Query, id: string) {
+  const { data, error } = await db
+    .from("recipes")
+    .select(RECIPE_EMBED)
+    .eq("id", id)
+    .maybeSingle();
+  await throwIfError(error);
+  if (!data) {
+    return null;
+  }
+  return recipeFromEmbedded(data as EmbeddedRecipeRow);
+}
+
+export function createSupabaseStore(
+  deleteAuthUser: (userId: string) => Promise<void>,
+  clientFor: (jwt: string) => Query = userClient,
+): LibraryStore {
+  return {
+    async listCategories(caller) {
+      const { data, error } = await clientFor(caller.jwt)
+        .from("categories")
+        .select("id, name, sort_order")
+        .order("sort_order");
+      await throwIfError(error);
+      return (data ?? []).map((row) => ({
+        id: row.id as string,
+        name: row.name as string,
+        sortOrder: row.sort_order as number,
+      }));
+    },
+    async createCategory(caller, name) {
+      const db = clientFor(caller.jwt);
+      const { data: existing, error: listError } = await db.from("categories").select("sort_order");
+      await throwIfError(listError);
+      const sortOrder =
+        (existing ?? []).reduce((max, row) => Math.max(max, Number(row.sort_order)), -1) + 1;
+      const { data, error } = await db
+        .from("categories")
+        .insert({ user_id: caller.userId, name, sort_order: sortOrder })
+        .select("id, name, sort_order")
+        .single();
+      if (error?.code === "23505") {
+        return "duplicate";
+      }
+      await throwIfError(error);
+      if (!data) {
+        throw new Error("category insert returned no row");
+      }
+      return {
+        id: String(data.id),
+        name: String(data.name),
+        sortOrder: Number(data.sort_order),
+      };
+    },
+    async renameCategory(caller, id, name) {
+      const { data, error } = await clientFor(caller.jwt)
+        .from("categories")
+        .update({ name })
+        .eq("id", id)
+        .select("id");
+      if (error?.code === "23505") {
+        return "duplicate";
+      }
+      await throwIfError(error);
+      return data && data.length > 0 ? "ok" : "missing";
+    },
+    async deleteCategory(caller, id) {
+      const db = clientFor(caller.jwt);
+      const { count, error } = await db
+        .from("recipe_categories")
+        .select("recipe_id", { count: "exact", head: true })
+        .eq("category_id", id);
+      await throwIfError(error);
+      if ((count ?? 0) > 0) {
+        return "in-use";
+      }
+      const { data, error: deleteError } = await db.from("categories").delete().eq("id", id).select("id");
+      if (deleteError?.code === "23503") {
+        return "in-use";
+      }
+      await throwIfError(deleteError);
+      return data && data.length > 0 ? "ok" : "missing";
+    },
+    async bootstrap(caller, starters) {
+      const existing = await this.listCategories(caller);
+      if (existing.length > 0) {
+        return existing;
+      }
+      const { error } = await clientFor(caller.jwt).from("categories").insert(
+        starters.map((starter) => ({
+          user_id: caller.userId,
+          name: starter.name,
+          sort_order: starter.sortOrder,
+        })),
+      );
+      if (error && error.code !== "23505") {
+        throw new Error(error.message);
+      }
+      return this.listCategories(caller);
+    },
+    async listRecipes(caller) {
+      const { data, error } = await clientFor(caller.jwt)
+        .from("recipes")
+        .select(RECIPE_EMBED)
+        .order("updated_at", { ascending: false });
+      await throwIfError(error);
+      return (data ?? []).map((row) => recipeFromEmbedded(row as EmbeddedRecipeRow));
+    },
+    async getRecipe(caller, id) {
+      return readRecipe(clientFor(caller.jwt), id);
+    },
+    async saveRecipe(caller, recipe) {
+      const db = clientFor(caller.jwt);
+      const { error } = await db.rpc("save_recipe", { p_recipe: recipe });
+      if (error?.code === UNKNOWN_CATEGORY) {
+        return "unknown-category";
+      }
+      await throwIfError(error);
+      const saved = await readRecipe(db, recipe.id);
+      if (!saved) {
+        throw new Error("save_recipe returned no row");
+      }
+      return saved;
+    },
+    async deleteRecipe(caller, id) {
+      const { data, error } = await clientFor(caller.jwt).from("recipes").delete().eq("id", id).select("id");
+      await throwIfError(error);
+      return Boolean(data && data.length > 0);
+    },
+    async startJob(caller, input) {
+      const { data, error } = await clientFor(caller.jwt)
+        .from("extraction_jobs")
+        .insert({
+          user_id: caller.userId,
+          status: "queued",
+          source_type: input.sourceType,
+          source_path: input.path,
+        })
+        .select("*")
+        .single();
+      await throwIfError(error);
+      return jobFromRow(data);
+    },
+    async getJob(caller, id) {
+      const { data, error } = await clientFor(caller.jwt)
+        .from("extraction_jobs")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+      await throwIfError(error);
+      return data ? jobFromRow(data) : null;
+    },
+    async deleteAccount(caller) {
+      await deleteAuthUser(caller.userId);
+    },
+  };
+}
+
+export function createServiceRoleDeleter(): (userId: string) => Promise<void> {
+  const url = process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) {
+    return async () => {
+      throw new Error("missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
+    };
+  }
+  const admin = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return async (userId) => {
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error) {
+      throw new Error(error.message);
+    }
+  };
+}
