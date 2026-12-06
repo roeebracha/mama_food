@@ -192,7 +192,7 @@ flowchart LR
 
 ## ADR-005 — Sign in with Apple and Google only
 
-**Status:** Accepted
+**Status:** Superseded for the first ship by ADR-012. The text below is the original decision.
 
 **Context.** App Store Review Guideline 4.8 requires that an app which offers a third-party login also offer an equivalent option. Sign in with Apple is that option. Guideline 5.1.1(v) requires that an app which creates an account also lets the person delete it inside the app.
 
@@ -364,6 +364,42 @@ pnpm uses `nodeLinker: hoisted`. Expo has supported isolated installs since SDK 
 
 ---
 
+## ADR-012 — Google sign-in only, for now
+
+**Status:** Accepted. Decided by the CTO.
+
+**Context.** ADR-005 chose Sign in with Apple and Google together, because App Store Review Guideline 4.8 requires an equivalent option when an app offers a third-party login. The first build does not need both. Apple sign-in needs an Apple developer key, a Services ID, and a native capability we do not have to wire before the recipe loop talks to a real account.
+
+**Decision.** The only sign-in provider in this phase is Google. The auth layer stays provider-pluggable: the screen calls a small sign-in port, and that port is what exchanges a provider ID token for a Supabase session. Adding Apple later is a second implementation of the same port, not a rewrite of the session, the gate, or the tables.
+
+Before a public iOS release, Guideline 4.8 may require Sign in with Apple alongside Google. That check happens before the App Store submission, not before the data layer.
+
+**Also considered.**
+
+- Shipping Apple and Google together now. It matches ADR-005 and the store rule, and it blocks the first real account on Apple paperwork.
+- Email and password. It adds a secret the phone must not store, and it is a third method to delete later.
+
+**Consequences.** `.env.example` will list empty Google client ID names when the mobile auth PR adds them. No client ID is committed. The session code must not branch on the string `google` except inside the Google adapter.
+
+---
+
+## ADR-013 — Profile row from a trigger, categories from the API
+
+**Status:** Accepted.
+
+**Context.** A signed-in person needs a `profiles` row whose `id` is `auth.users.id`, because that is the key RLS compares to `auth.uid()`. They also need a few starter categories. ADR-010 says those categories are ordinary rows the person owns, inserted at signup, and that SQL must not ship them as a catalog.
+
+**Decision.**
+
+- A trigger on `auth.users` inserts the profile row. It writes the id and nothing else. A second trigger on `auth.identities` copies `provider` and the provider `sub` onto that profile. It does not read `user_metadata`, which the user can edit.
+- The six starter category names are not in a migration. `apps/api` inserts them when it bootstraps a new account, as rows with that user's `user_id`.
+
+The profile trigger is integrity: one auth user, one profile, even if the phone dies before it calls the API. The category insert is product data, so it stays in the API where it can be tested without a special SQL seed.
+
+**Consequences.** Deleting the auth user cascades to the profile, recipes, and categories. Signup bootstrap must be safe to call twice: if the shelves already exist, it does not insert them again.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -372,10 +408,12 @@ pnpm uses `nodeLinker: hoisted`. Expo has supported isolated installs since SDK 
 | 002 | Expo mobile app on the latest stable SDK |
 | 003 | react-native-reusables and NativeWind |
 | 004 | Supabase is Postgres + Auth + Storage only, with an exit |
-| 005 | Sign in with Apple and Google only |
+| 005 | Sign in with Apple and Google (superseded for the first ship by 012) |
 | 006 | Extraction is an async server job; the model is chosen by an eval |
 | 007 | pnpm monorepo; `apps/api` later, on Vercel |
 | 008 | MVP scope |
 | 009 | Secrets in the environment; the client never calls a model |
 | 010 | Categories are user-owned; the six names are a signup seed, not a system list |
 | 011 | Cook mode is deferred; the large-type design is parked on #6 |
+| 012 | Google sign-in only for now; the auth port can add Apple before a public iOS release |
+| 013 | Profile row from an auth trigger; starter categories from the API |

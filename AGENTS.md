@@ -11,12 +11,13 @@ The interface is Hebrew and right-to-left. Do not ship an LTR screen, an English
 ## Repository map
 
 ```
-apps/mobile        Expo client (React Native). The MVP lives here.
-apps/api           Our HTTP API, hosted on Vercel. Not created yet.
+apps/mobile        Expo client (React Native).
+apps/api           Our HTTP API, hosted on Vercel. Added when that PR starts.
 packages/shared    Domain contract: zod schemas, types, Hebrew fixtures.
+supabase/          Local Supabase config, SQL migrations, and pgTAP tests.
 ```
 
-`apps/api` is intentionally absent. Do not scaffold it until a pull request is explicitly about the API. Documenting it in the ADR is enough until then.
+Do not run `supabase db push`, `supabase link`, or any command that targets the hosted project. Migrations are applied only after Roee merges them. CI runs `supabase test db` against a local stack only.
 
 `packages/shared` is consumed as TypeScript source (`workspace:*`). Do not add a build step for it unless Metro can no longer transpile it.
 
@@ -44,7 +45,9 @@ packages/shared    Domain contract: zod schemas, types, Hebrew fixtures.
 - Supabase is Postgres + Auth + Storage only. No Edge Functions. Business logic belongs in `apps/api`. See ADR-004.
 - When the API is built, ordinary reads and writes use the user's JWT so RLS runs. The service role is for operations a user-scoped query cannot do, such as deleting the auth user.
 - Persist storage paths, not full image URLs.
-- User profiles are ours, keyed by the identity provider’s subject id. `auth.users` is not the domain user.
+- The current sign-in provider is Google only. Keep a provider port so Sign in with Apple can be added before a public iOS release (ADR-012). Do not hard-code Google outside that adapter.
+- A profile row is created by the auth trigger (`id` = `auth.users.id`). Starter categories are inserted by `apps/api` at signup, not by SQL (ADR-013).
+- User profiles also store the provider and its subject id, copied from `auth.identities`, never from `user_metadata`.
 
 ## UI
 
