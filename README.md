@@ -31,9 +31,14 @@ pnpm --filter @mama/mobile start
 
 ## הרצה מקומית
 
-צריך Docker Desktop ואת Supabase CLI (גרסה 3.5). גוגל לא עובד מול הסטאק המקומי. נכנסים עם כפתור "כניסת פיתוח".
+גוגל לא עובד מול המחשב. נכנסים עם הכפתור "כניסת פיתוח".
+הסיסמה המקומית היא `mama-local` למשתמשת `dev@mama.local`. זו סיסמה של הזרע המקומי בלבד.
 
-הסיסמה המקומית, רק לזרע המקומי, היא `mama-local` למשתמשת `dev@mama.local`. זו לא סיסמה של סביבת אמת.
+פעם אחת:
+
+1. התקן [Docker Desktop](https://www.docker.com/products/docker-desktop/) ופתח אותו. הלווייתן צריך לרוץ.
+2. התקן Supabase CLI גרסה 3.5. במק: `brew install supabase/tap/supabase`
+3. פתח טרמינל בתיקיית הפרויקט והדבק את הבלוק:
 
 ```sh
 pnpm install
@@ -42,9 +47,49 @@ cp apps/mobile/.env.local.example apps/mobile/.env.local
 pnpm dev
 ```
 
-`pnpm dev` בודק ש-Docker רץ, מריץ `supabase start` ואז `supabase db reset` (מיגרציות וזרע), ומפעיל את ה-API ואת Expo. אם מפתחות ה-anon עדיין ריקים, הפקודה מדפיסה `supabase status`. מעתיקים משם את `anon` ואת `service_role` לקבצי `.env.local` ומריצים שוב `pnpm dev`.
+4. אם מופיעה בקשה למפתחות, הרץ `supabase status`. העתק את `anon` ואת `service_role` אל `apps/api/.env.local` ואת `anon` אל `apps/mobile/.env.local`. הרץ שוב `pnpm dev`.
 
-פותחים את האפליקציה ב-Expo Go ולוחצים "כניסת פיתוח".
+כל פעם, על המחשב:
+
+```sh
+pnpm dev
+```
+
+Expo נשאר בחלון. `w` דפדפן, `i` סימולטור, `a` אנדרואיד, `r` ריענון. `Ctrl+C` עוצר את Expo ואת ה-API.
+
+בטלפון, על אותו Wi-Fi של המחשב:
+
+```sh
+pnpm dev:phone
+```
+
+סורקים את ה-QR עם Expo Go ולוחצים "כניסת פיתוח".
+הכתובות לטלפון חיות רק בהרצה הזו. קבצי `.env.local` נשארים עם `127.0.0.1`, וזה מה שצריך לסימולטור.
+אם macOS שואל על חיבורים נכנסים, מאשרים.
+
+## להפעיל מודל אמיתי מקומית
+
+ב-Vercel: AI Gateway → API Keys. יוצרים מפתח. מדביקים אותו ב-`apps/api/.env.local`:
+
+```sh
+AI_GATEWAY_API_KEY=המפתח-כאן
+```
+
+`EXTRACTION_MODEL` כבר מוגדר בדוגמה כ-`google/gemini-3.5-flash`. המפתח לא נכנס לגיט.
+אחרי ההדבקה, עוצרים את `pnpm dev` עם `Ctrl+C` ומריצים שוב `pnpm dev` או `pnpm dev:phone`.
+יוצרים מתכון מתמונה באפליקציה. העבודה רצה על ה-API המקומי.
+
+להשוות מודלים על תמונות משלך:
+
+```sh
+mkdir -p apps/api/eval/photos
+```
+
+שמים שם קבצי jpg, png, או webp. אפשר לשים גם `apps/api/eval/expected/<שם-הקובץ>.json` עם כותרת, שמות מצרכים, ומספר שלבים. ואז:
+
+```sh
+pnpm --filter @mama/api eval
+```
 
 ## Secrets
 
