@@ -65,7 +65,7 @@ export default function ProcessingScreen() {
           </>
         ) : (
           <Text className="text-muted-foreground text-center">
-            אפשר לסגור את המסך ולחזור. העבודה ממשיכה, ובדמו היא נגמרת תוך שתי שניות.
+            המסך מתעדכן לבד כשהטיוטה מוכנה. הפענוח רץ בשרת, לא בטלפון.
           </Text>
         )}
       </View>

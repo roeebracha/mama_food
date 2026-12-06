@@ -119,6 +119,14 @@ export function createMemoryStore(): LibraryStore {
     async getJob(caller, id) {
       return bucket(users, caller.userId).jobs.find((job) => job.id === id) ?? null;
     },
+    async saveJob(caller, job) {
+      const data = bucket(users, caller.userId);
+      const index = data.jobs.findIndex((item) => item.id === job.id);
+      if (index === -1) {
+        return;
+      }
+      data.jobs[index] = job;
+    },
     async deleteAccount(caller) {
       users.delete(caller.userId);
     },
