@@ -431,6 +431,20 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 
 ---
 
+## ADR-016 — Extraction runs on the server through AI Gateway
+
+**Status:** Accepted.
+
+**Context.** ADR-006 says the phone starts a job and reads its status. The model was still a mock. A real call has to stay off the device, and the draft has to pass the same zod schema the review screen already trusts.
+
+**Decision.** `POST /v1/extraction-jobs` inserts a `queued` job and schedules the worker with `waitUntil`, so the HTTP response does not wait for the model. The worker downloads the private object with the user's JWT, calls `generateText` with `Output.object` through the Vercel AI Gateway, and maps the model object onto `recipeDraftSchema`. A draft that fails that schema becomes a `failed` job. It never reaches the review screen. The model id is `EXTRACTION_MODEL`. There is no baked-in default. The mock `ExtractionService` remains the binding when `EXPO_PUBLIC_API_URL` is empty, and it remains what the unit tests call.
+
+The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which is gitignored, and optional `eval/expected/<name>.json` files with a title, ingredient names, and a step count. It prints latency, token counts, and that score for each model in `EXTRACTION_EVAL_MODELS`. The default trio, checked against the gateway catalog while this was written, is `google/gemini-3.5-flash`, `openai/gpt-4.1`, and `anthropic/claude-haiku-4.5`.
+
+**Consequences.** The phone still does not import the AI SDK. A missing model id or a schema failure is a failed job with a Hebrew error, not a crash of the request that created the job. Photos for the eval are not committed.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -450,3 +464,4 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 | 013 | Profile row from an auth trigger; starter categories from the API |
 | 014 | The API queries Postgres with the user JWT; the service role only deletes the auth user |
 | 015 | Recipe photos are a private bucket at `users/{uid}/...`; the API mints signed URLs |
+| 016 | Extraction is a server job through AI Gateway; the draft must pass the shared zod schema |

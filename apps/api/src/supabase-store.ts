@@ -49,6 +49,14 @@ async function ownedRecipe(db: Query, id: string) {
   );
 }
 
+export async function readRecipeImage(jwt: string, path: string): Promise<Uint8Array | null> {
+  const { data, error } = await userClient(jwt).storage.from("recipe-images").download(path);
+  if (error || !data) {
+    return null;
+  }
+  return new Uint8Array(await data.arrayBuffer());
+}
+
 export function createSupabaseStore(
   deleteAuthUser: (userId: string) => Promise<void>,
   clientFor: (jwt: string) => Query = userClient,
@@ -252,6 +260,18 @@ export function createSupabaseStore(
         .single();
       await throwIfError(error);
       return jobFromRow(data);
+    },
+    async saveJob(caller, job) {
+      const { error } = await clientFor(caller.jwt)
+        .from("extraction_jobs")
+        .update({
+          status: job.status,
+          result: job.result,
+          error: job.error,
+          updated_at: job.updatedAt,
+        })
+        .eq("id", job.id);
+      await throwIfError(error);
     },
     async getJob(caller, id) {
       const { data, error } = await clientFor(caller.jwt)

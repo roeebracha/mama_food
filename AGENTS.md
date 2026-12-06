@@ -42,7 +42,8 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 
 ## Client boundary
 
-- The mobile app never calls a model provider, an AI SDK, or AI Gateway. Extraction is an async job. The app sends a job and reads status. See ADR-006.
+- The mobile app never calls a model provider, an AI SDK, or AI Gateway. Extraction is an async job. The app sends a job and reads status. See ADR-006 and ADR-016.
+- The extraction model id is `EXTRACTION_MODEL`. Do not hard-code a model in the request path. The eval script defaults are only for `pnpm --filter @mama/api eval`, and the photos stay out of git.
 - Supabase is Postgres + Auth + Storage only. No Edge Functions. Business logic belongs in `apps/api`. See ADR-004.
 - Ordinary API reads and writes use the user's JWT so RLS runs. The service role is only for deleting the auth user (ADR-014).
 - The Vercel project uses the repository root. `api/index.ts` is the function and it delegates to `apps/api`.

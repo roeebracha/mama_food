@@ -4,6 +4,7 @@ import {
   imageRefSchema,
   recipeSchema,
   starterCategories,
+  type ExtractionJob,
   type Recipe,
 } from "@mama/shared";
 import { Hono } from "hono";
@@ -41,7 +42,11 @@ export function assignServerIds(recipe: Recipe, existing: Recipe | null): Recipe
   });
 }
 
-export function createApp(store: LibraryStore, verify: (header: string | undefined) => Promise<Caller | null>) {
+export function createApp(
+  store: LibraryStore,
+  verify: (header: string | undefined) => Promise<Caller | null>,
+  options?: { schedule?: (caller: Caller, job: ExtractionJob) => void },
+) {
   const app = new Hono<Env>();
 
   app.use("*", async (c, next) => {
@@ -165,6 +170,7 @@ export function createApp(store: LibraryStore, verify: (header: string | undefin
       imageId: image.id,
       path: image.path,
     });
+    options?.schedule?.(c.get("caller"), job);
     return c.json({ job }, 202);
   });
 

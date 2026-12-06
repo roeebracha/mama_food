@@ -20,3 +20,9 @@ android/
 .DS_Store
 .turbo/
 .vercel/
+
+# Recipe photos for the extraction eval. Roee adds these locally.
+eval/photos/*
+!eval/photos/.gitkeep
+eval/expected/*
+!eval/expected/.gitkeep
