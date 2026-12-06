@@ -5,7 +5,7 @@ import { Platform, Pressable } from 'react-native';
 
 const buttonVariants = cva(
   cn(
-    'group shrink-0 flex-row items-center justify-center gap-2 rounded-md shadow-none',
+    'group shrink-0 flex-row items-center justify-center gap-2 rounded-2xl shadow-none',
     Platform.select({
       web: "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive whitespace-nowrap outline-none transition-all focus-visible:ring-[3px] disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     })
@@ -41,8 +41,8 @@ const buttonVariants = cva(
       },
       size: {
         default: cn('h-12 px-4 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
-        sm: cn('h-10 gap-1.5 rounded-md px-3', Platform.select({ web: 'has-[>svg]:px-2.5' })),
-        lg: cn('h-14 rounded-md px-6', Platform.select({ web: 'has-[>svg]:px-4' })),
+        sm: cn('h-11 gap-1.5 rounded-2xl px-3', Platform.select({ web: 'has-[>svg]:px-2.5' })),
+        lg: cn('h-14 rounded-2xl px-6', Platform.select({ web: 'has-[>svg]:px-4' })),
         icon: 'h-12 w-12',
       },
     },
@@ -55,7 +55,7 @@ const buttonVariants = cva(
 
 const buttonTextVariants = cva(
   cn(
-    'text-foreground font-heebo-medium text-base',
+    'text-foreground font-heebo-medium text-lg',
     Platform.select({ web: 'pointer-events-none transition-colors' })
   ),
   {

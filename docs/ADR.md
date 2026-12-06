@@ -473,6 +473,33 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 ---
 
+## ADR-021 — Kitchen tokens on the NativeWind theme
+
+**Status:** Accepted.
+
+**Context.** ADR-003 put buttons, inputs, and cards in `apps/mobile/components/ui` and the colors in `global.css`, mirrored for React Navigation in `lib/theme.ts`. The screens then each picked their own radius, empty copy, and hex icon color. The cooks are about 30–65, reading Hebrew in a kitchen. The interface has to stay warm, high contrast, and right-to-left. It does not need a second component library to get there.
+
+Open pull requests #23 and #24 already use ADR-019 and ADR-020 for extraction storage and job guards. This record is ADR-021 so those numbers stay theirs.
+
+**Decision.**
+
+- Semantic colors stay CSS variables: parchment background, cocoa text, terracotta primary, sand secondary, sage accent. Light and dark are the same names. The tables live in `lib/tokens.ts` so a test can read them without loading React Native. `lib/theme.ts` re-exports `THEME` for navigation. `lib/theme.test.ts` checks that `THEME` matches `global.css`.
+- Heebo stays the only UI face. The root layout also loads weight 600, used for field labels (`font-heebo-semibold`). Body text stays at the shared `Text` size. Headings do not use negative letter-spacing. Hebrew does not tighten the way a Latin display face does.
+- `lib/tokens.ts` also holds the Heebo family names, the shared spacing numbers, and the decorative plate colors for a recipe with no photo. `lib/design.ts` adds the card shadow, which needs `Platform`. Plate ink and wash are not button or body colors. Each wash has a dark pair.
+- Shared pieces live next to the existing primitives: `Chip`, `Field`, `Skeleton`, `EmptyState`, `Notice`, and `RecipeMark`. A screen uses those instead of a one-off pressable and a hex color.
+- Every `Input` sets `writingDirection="rtl"` and `textAlign="right"`. Pressable chips and buttons are at least 44 points tall. Empty and error copy is Hebrew. `Notice` is an alert.
+
+**Also considered.**
+
+- Rubik beside or instead of Heebo. Heebo is already the face the screens use. A second family is a second download and a second set of metrics for one language.
+- A new component library, or a hand-rolled `StyleSheet` theme that ignores NativeWind. ADR-003 already chose the primitives we own. The gap was the tokens and the missing states, not the library.
+- Dropping dark mode. The toggle and the CSS variables were already there. Keeping the dark values in the same table is cheaper than a second layout.
+- Generating plate colors from the recipe id at render time with no fixed palette. A fixed pair per scheme is the one we can check for contrast by eye.
+
+**Consequences.** A new semantic color is added in `global.css` and in `THEME` together. Screens do not introduce hex colors for text, borders, or buttons. Plate colors stay inside `lib/design.ts`. Do not add a second font family. Do not add another component library beside `components/ui`.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -495,3 +522,4 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 | 016 | Extraction is a server job through AI Gateway; the draft must pass the shared zod schema |
 | 017 | Recipe writes go through `save_recipe` in one transaction |
 | 018 | Local development uses email sign-in; the dev button only appears for a local URL |
+| 021 | Kitchen tokens, Heebo, and shared empty, error, and loading pieces on the NativeWind theme |

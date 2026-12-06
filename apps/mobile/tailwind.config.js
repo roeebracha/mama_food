@@ -10,6 +10,7 @@ module.exports = {
       fontFamily: {
         heebo: ["Heebo_400Regular"],
         "heebo-medium": ["Heebo_500Medium"],
+        "heebo-semibold": ["Heebo_600SemiBold"],
         "heebo-bold": ["Heebo_700Bold"],
       },
       colors: {
@@ -46,11 +47,13 @@ module.exports = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        honey: "hsl(var(--honey))",
+        olive: "hsl(var(--olive))",
       },
       borderRadius: {
         lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        md: "calc(var(--radius) - 4px)",
+        sm: "calc(var(--radius) - 8px)",
       },
       borderWidth: {
         hairline: hairlineWidth(),

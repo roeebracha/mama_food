@@ -4,15 +4,15 @@ import type { ReactNode } from "react";
 const documentStyle = `
 html, body {
   direction: rtl;
-  background-color: #FBF7F2;
+  background-color: #FAF6F0;
 }
 @media (prefers-color-scheme: dark) {
   html, body {
-    background-color: #161210;
+    background-color: #181311;
   }
 }
 html.dark, html.dark body {
-  background-color: #161210;
+  background-color: #181311;
 }
 `;
 

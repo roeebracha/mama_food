@@ -11,6 +11,7 @@ import { PortalHost } from "@rn-primitives/portal";
 import {
   Heebo_400Regular,
   Heebo_500Medium,
+  Heebo_600SemiBold,
   Heebo_700Bold,
 } from "@expo-google-fonts/heebo";
 import { useFonts } from "expo-font";
@@ -29,6 +30,7 @@ export default function RootLayout() {
   const [loaded, error] = useFonts({
     Heebo_400Regular,
     Heebo_500Medium,
+    Heebo_600SemiBold,
     Heebo_700Bold,
   });
 
