@@ -457,6 +457,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Update.** `waitUntil` from `@vercel/functions` does nothing when there is no Vercel request context: it returns, and it does not hold the promise. `retainBackgroundWork` still calls it for production, then keeps the same promise itself. The local dev server is a long-lived process, so that is what lets a job finish after the 202. `pnpm --filter @mama/api eval` loads `apps/api/.env.local` when the file exists. A blank `EXTRACTION_EVAL_MODELS` still means the default trio.
 
+**Update.** The Hebrew sentence the cook sees is generic. The gateway message, the schema error, and a missing `EXTRACTION_MODEL` are logged on the server. A stuck `processing` job, a download that is not a missing object, and the per-user cap are ADR-020.
+
 ---
 
 ## ADR-017 — A recipe write is one database function
@@ -519,6 +521,37 @@ JPEG only. Not PNG, and not HEIC. `compressForUpload` asks `expo-image-manipulat
 
 ---
 
+## ADR-020 — A stuck extraction fails in Hebrew, and each user has a cap
+
+**Status:** Accepted.
+
+**Context.** A tester's job can sit on `processing` after the function is killed or the gateway hangs. The worker is the thing that died, so a timer inside it does not run. The failure string was `error.message` from the gateway, which can include provider text. A missing object and a network blip both came back as "the image was not found". Nothing stopped one account from starting jobs in a loop.
+
+**Decision.**
+
+A `processing` job whose `updated_at` is at least 3 minutes old becomes `failed` the next time it is read (`getJob`, which the status poll calls). The message is `הפענוח ארך יותר מדי זמן. נסו שוב.` The write is conditional on the row still being `queued` or `processing`. A late model result does not overwrite `done` or `failed`. There is no worker timer and no cron. The phone already polls. A job nobody reads stays `processing` until the next read.
+
+`queued` is not expired. The worker claims the job, moving it to `processing`, before the model call. A hung call is therefore `processing`. `queued` is the state before that claim. Expiring it would make a later real queue look stuck. If the task never starts, the screen keeps saying the photo is in the queue. That hole is smaller than a hung gateway, and it does not need a second clock.
+
+Gateway failures, schema failures, and a missing `EXTRACTION_MODEL` are stored as `לא הצלחנו לפענח את התמונה. נסו שוב.` The raw error is passed to `console.error` (tests inject the logger). It is not put on the job, and it is not returned on the HTTP response.
+
+`readRecipeImage` returns `null` when Storage says the object is missing (`NoSuchKey`, legacy `not_found`, HTTP 404, or HTTP 400 with "Object not found"). The job then fails with `התמונה לא נמצאה באחסון.` Any other download failure throws `RecipeImageReadError`. A network error, HTTP 408/429/500/502/503/504, and the Storage codes for timeout or internal failure are marked `transient`. The job fails with `לא הצלחנו לקרוא את התמונה. נסו שוב.` The raw error is logged. A 403 is neither "missing" nor transient; the cook still sees the read-failure sentence, and the log has the code.
+
+Each user may start `EXTRACTION_RATE_LIMIT` jobs per `EXTRACTION_RATE_WINDOW_SECONDS`, default 10 per 3600. Empty, zero, negative, and non-integers fall back to those defaults, so a bad env value does not lock the app or open the cap. The count is rows in `extraction_jobs` for that user with `created_at` inside the window, including failed jobs, so a retry loop is not free. The check runs in the API before insert, on the user JWT, so RLS scopes the count. Two parallel requests can both pass. That race is accepted: this is a tester cap, not a billing ledger. The 429 body is `יותר מדי פענוחים בזמן קצר. נסו שוב מאוחר יותר.` The add screen shows that string. Other HTTP failures stay on the generic Hebrew sentence, so a 500 cannot surface a provider message.
+
+The count uses index `extraction_jobs_user_created_idx` on `(user_id, created_at)`. It replaces `extraction_jobs_user_id_idx`, which is the same leading column.
+
+**Also considered.**
+
+- Failing the job from a `setTimeout` in the worker. It only runs while the process lives. The failure we are covering is the process dying.
+- Expiring on read and in the worker. Two clocks, and the late write still has to lose. The conditional update is the one rule. The read is where it is applied.
+- A new table or Redis for the cap. The jobs table is already the log of attempts. No new infrastructure.
+- Putting the cap in a trigger. ADR-004 keeps product rules in `apps/api`. The number is an env value, not a schema constant.
+
+**Consequences.** Do not store `error.message` from the gateway on the job. Do not expire `queued` without a new ADR. Do not raise the default cap to "be safe" without saying so here; 10 an hour is enough for a tester photographing a few notes and retrying, and low enough that a loop does not drain the gateway. The index migration is `20261206183440_extraction_job_rate_index.sql`.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -542,3 +575,4 @@ JPEG only. Not PNG, and not HEIC. `compressForUpload` asks `expo-image-manipulat
 | 017 | Recipe writes go through `save_recipe` in one transaction |
 | 018 | Local development uses email sign-in; the dev button only appears for a local or private LAN URL in a dev build; phone mode does not edit `.env.local` |
 | 019 | Recipe images are JPEG up to 5 MiB; extraction jobs are written only by the service role |
+| 020 | Stuck processing jobs fail on read; model errors stay generic Hebrew; 10 jobs per hour per user |

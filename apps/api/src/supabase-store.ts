@@ -1,5 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { bytesFromStorageDownload, RecipeImageReadError, type StorageReadFailure } from "./extraction/image-read";
+import { expireStuckProcessingJob } from "./extraction/stuck";
 import { jobFromRow, recipeFromEmbedded, type EmbeddedRecipeRow } from "./rows";
 import type { LibraryStore } from "./store";
 import { ownedUploadPath, pathBelongsToUser } from "./uploads";
@@ -53,18 +55,37 @@ async function readRecipe(db: Query, id: string) {
   return recipeFromEmbedded(data as EmbeddedRecipeRow);
 }
 
-export async function readRecipeImage(jwt: string, path: string): Promise<Uint8Array | null> {
+async function defaultImageDownload(
+  jwt: string,
+  path: string,
+): Promise<{ data: Blob | null; error: StorageReadFailure | null }> {
   const { data, error } = await userClient(jwt).storage.from("recipe-images").download(path);
-  if (error || !data) {
-    return null;
+  return { data, error };
+}
+
+export async function readRecipeImage(
+  jwt: string,
+  path: string,
+  download: (
+    jwt: string,
+    path: string,
+  ) => Promise<{ data: { arrayBuffer: () => Promise<ArrayBuffer> } | null; error: StorageReadFailure | null }> = defaultImageDownload,
+): Promise<Uint8Array | null> {
+  try {
+    return await bytesFromStorageDownload(await download(jwt, path));
+  } catch (error) {
+    if (error instanceof RecipeImageReadError) {
+      throw error;
+    }
+    throw new RecipeImageReadError(error, true);
   }
-  return new Uint8Array(await data.arrayBuffer());
 }
 
 export function createSupabaseStore(
   deleteAuthUser: (userId: string) => Promise<void>,
   clientFor: (jwt: string) => Query = userClient,
   serviceFor: () => Query = serviceRoleClient,
+  now: () => Date = () => new Date(),
 ): LibraryStore {
   return {
     async listCategories(caller) {
@@ -192,6 +213,14 @@ export function createSupabaseStore(
       await throwIfError(error);
       return jobFromRow(data);
     },
+    async countRecentJobs(caller, sinceIso) {
+      const { count, error } = await clientFor(caller.jwt)
+        .from("extraction_jobs")
+        .select("id", { count: "exact", head: true })
+        .gte("created_at", sinceIso);
+      await throwIfError(error);
+      return count ?? 0;
+    },
     async saveJob(caller, job) {
       const { error } = await serviceFor()
         .from("extraction_jobs")
@@ -202,17 +231,30 @@ export function createSupabaseStore(
           updated_at: job.updatedAt,
         })
         .eq("id", job.id)
-        .eq("user_id", caller.userId);
+        .eq("user_id", caller.userId)
+        .in("status", ["queued", "processing"]);
       await throwIfError(error);
     },
     async getJob(caller, id) {
-      const { data, error } = await clientFor(caller.jwt)
-        .from("extraction_jobs")
-        .select("*")
-        .eq("id", id)
-        .maybeSingle();
-      await throwIfError(error);
-      return data ? jobFromRow(data) : null;
+      const load = async () => {
+        const { data, error } = await clientFor(caller.jwt)
+          .from("extraction_jobs")
+          .select("*")
+          .eq("id", id)
+          .maybeSingle();
+        await throwIfError(error);
+        return data ? jobFromRow(data) : null;
+      };
+      const job = await load();
+      if (!job) {
+        return null;
+      }
+      const expired = expireStuckProcessingJob(job, now());
+      if (!expired) {
+        return job;
+      }
+      await this.saveJob(caller, expired);
+      return (await load()) ?? expired;
     },
     async deleteAccount(caller) {
       await deleteAuthUser(caller.userId);
