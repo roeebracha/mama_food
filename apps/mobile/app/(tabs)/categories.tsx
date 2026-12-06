@@ -1,11 +1,15 @@
 import { useAuth } from "@/components/auth-provider";
 import { useLibrary } from "@/components/library-provider";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import { Text } from "@/components/ui/text";
+import { cardShadow, type ColorSchemeName } from "@/lib/design";
+import { Tags } from "lucide-react-native";
+import { useColorScheme } from "nativewind";
 import { useState } from "react";
-import { View } from "react-native";
-import { ScrollView } from "react-native";
+import { ScrollView, View } from "react-native";
 
 export default function CategoriesScreen() {
   const { categories, recipes, addCategory, renameCategory, deleteCategory } = useLibrary();
@@ -15,19 +19,18 @@ export default function CategoriesScreen() {
   const sorted = [...categories].sort((left, right) => left.sortOrder - right.sortOrder);
 
   return (
-    <ScrollView className="bg-background flex-1" contentContainerClassName="gap-4 px-4 py-4">
-      <Text className="text-muted-foreground">
-        קטגוריה בשימוש לא נמחקת. אפשר לשנות לה שם.
-      </Text>
-      <View className="flex-row gap-2">
+    <ScrollView className="bg-background flex-1" contentContainerClassName="gap-4 px-5 py-4">
+      <Text className="text-muted-foreground">קטגוריה בשימוש לא נמחקת. אפשר לשנות לה שם.</Text>
+      <View className="flex-row items-center gap-2">
         <Input
           accessibilityLabel="שם קטגוריה חדשה"
-          className="flex-1"
+          className="min-w-0 flex-1"
           onChangeText={setName}
           placeholder="קטגוריה חדשה"
           value={name}
         />
         <Button
+          accessibilityLabel="הוספת קטגוריה"
           onPress={() => {
             void addCategory(name).then((added) => {
               setMessage(added ? null : "השם ריק, או שכבר יש קטגוריה כזו.");
@@ -40,7 +43,14 @@ export default function CategoriesScreen() {
           <Text>הוספה</Text>
         </Button>
       </View>
-      {message ? <Text className="text-destructive">{message}</Text> : null}
+      {message ? <Notice tone="error">{message}</Notice> : null}
+      {sorted.length === 0 ? (
+        <EmptyState
+          body="הקטגוריה הראשונה תופיע כאן, ואפשר יהיה לשייך אליה מתכונים."
+          icon={Tags}
+          title="עדיין אין קטגוריות"
+        />
+      ) : null}
       {sorted.map((category) => {
         const count = recipes.filter((recipe) => recipe.categoryIds.includes(category.id)).length;
         return (
@@ -57,7 +67,7 @@ export default function CategoriesScreen() {
           />
         );
       })}
-      <Button onPress={() => void signOut()} variant="ghost">
+      <Button accessibilityLabel="יציאה" onPress={() => void signOut()} variant="ghost">
         <Text>יציאה</Text>
       </Button>
     </ScrollView>
@@ -78,20 +88,21 @@ function CategoryRow({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name);
   const [confirming, setConfirming] = useState(false);
+  const { colorScheme } = useColorScheme();
+  const scheme: ColorSchemeName = colorScheme === "dark" ? "dark" : "light";
 
   return (
-    <View className="bg-card border-border gap-3 rounded-xl border p-4">
+    <View className="bg-card border-border gap-3 rounded-3xl border p-4" style={cardShadow(scheme)}>
       {editing ? (
-        <Input onChangeText={setDraft} value={draft} />
+        <Input accessibilityLabel="שם הקטגוריה" onChangeText={setDraft} value={draft} />
       ) : (
         <Text className="font-heebo-bold text-xl">{name}</Text>
       )}
-      <Text className="text-muted-foreground">
-        {count === 1 ? "מתכון אחד" : `${count} מתכונים`}
-      </Text>
+      <Text className="text-muted-foreground">{count === 1 ? "מתכון אחד" : `${count} מתכונים`}</Text>
       <View className="flex-row gap-2">
         {editing ? (
           <Button
+            accessibilityLabel="שמירת השם"
             className="flex-1"
             onPress={() => {
               onRename(draft);
@@ -102,6 +113,7 @@ function CategoryRow({
           </Button>
         ) : (
           <Button
+            accessibilityLabel={`שינוי שם ${name}`}
             className="flex-1"
             onPress={() => {
               setDraft(name);
@@ -114,6 +126,7 @@ function CategoryRow({
           </Button>
         )}
         <Button
+          accessibilityLabel={confirming ? `אישור מחיקת ${name}` : `מחיקת ${name}`}
           className="flex-1"
           disabled={count > 0}
           onPress={() => {

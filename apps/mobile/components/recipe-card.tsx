@@ -1,16 +1,12 @@
-import { categoryNames, sourceLabel, timeSummary } from "@/lib/recipe-labels";
+import { RecipeMark } from "@/components/recipe-mark";
 import { Badge } from "@/components/ui/badge";
 import { Text } from "@/components/ui/text";
+import { cardShadow, type ColorSchemeName } from "@/lib/design";
+import { categoryNames, sourceLabel, timeSummary } from "@/lib/recipe-labels";
 import type { Category, Recipe } from "@mama/shared";
 import { Link } from "expo-router";
+import { useColorScheme } from "nativewind";
 import { Image, Pressable, View } from "react-native";
-
-const swatches = ["#C4654A", "#8A9A5B", "#C4A574", "#6E4B3A", "#D08C60", "#A34B4B"];
-
-function swatch(id: string): string {
-  const total = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  return swatches[total % swatches.length] ?? "#C4654A";
-}
 
 type RecipeCardProps = {
   recipe: Recipe;
@@ -20,19 +16,19 @@ type RecipeCardProps = {
 };
 
 export function RecipeCard({ recipe, categories, layout, previewUri }: RecipeCardProps) {
+  const { colorScheme } = useColorScheme();
+  const scheme: ColorSchemeName = colorScheme === "dark" ? "dark" : "light";
   const names = categoryNames(recipe, categories);
   const summary = timeSummary(recipe);
   const isGrid = layout === "grid";
 
   return (
-    <Link
-      href={{ pathname: "/recipe/[id]", params: { id: recipe.id } }}
-      asChild
-    >
+    <Link href={{ pathname: "/recipe/[id]", params: { id: recipe.id } }} asChild>
       <Pressable
-        accessibilityRole="button"
         accessibilityLabel={recipe.title}
-        className="bg-card border-border active:opacity-90 rounded-xl border p-3"
+        accessibilityRole="button"
+        className="bg-card border-border active:opacity-90 rounded-3xl border p-3"
+        style={cardShadow(scheme)}
       >
         <View className={isGrid ? "gap-3" : "flex-row items-center gap-3"}>
           {previewUri ? (
@@ -41,14 +37,15 @@ export function RecipeCard({ recipe, categories, layout, previewUri }: RecipeCar
               source={{ uri: previewUri }}
               style={
                 isGrid
-                  ? { width: "100%", height: 96, borderRadius: 12 }
-                  : { width: 64, height: 64, borderRadius: 12 }
+                  ? { width: "100%", height: 148, borderRadius: 18 }
+                  : { width: 84, height: 84, borderRadius: 18 }
               }
             />
           ) : (
-            <View
-              className={isGrid ? "h-16 w-full rounded-lg" : "h-16 w-16 rounded-lg"}
-              style={{ backgroundColor: swatch(recipe.id) }}
+            <RecipeMark
+              className={isGrid ? "h-36 w-full rounded-2xl" : "h-[84px] w-[84px] rounded-2xl"}
+              id={recipe.id}
+              title={recipe.title}
             />
           )}
           <View className="min-w-0 flex-1 gap-1">

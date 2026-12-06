@@ -6,7 +6,8 @@ enforceRtl();
 
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { LibraryProvider } from "@/components/library-provider";
-import { NAV_THEME } from "@/lib/theme";
+import { fontFamily } from "@/lib/design";
+import { NAV_THEME, THEME } from "@/lib/theme";
 import { PortalHost } from "@rn-primitives/portal";
 import {
   Heebo_400Regular,
@@ -55,6 +56,8 @@ export default function RootLayout() {
 
 function AuthenticatedStack() {
   const { status } = useAuth();
+  const { colorScheme } = useColorScheme();
+  const colors = THEME[colorScheme === "dark" ? "dark" : "light"];
   if (status === "loading") {
     return null;
   }
@@ -62,7 +65,11 @@ function AuthenticatedStack() {
   return (
     <Stack
       screenOptions={{
-        headerTitleStyle: { fontFamily: "Heebo_700Bold" },
+        headerTitleStyle: { fontFamily: fontFamily.bold, fontSize: 20 },
+        headerStyle: { backgroundColor: colors.background },
+        headerTintColor: colors.foreground,
+        headerShadowVisible: false,
+        contentStyle: { backgroundColor: colors.background },
         headerBackButtonDisplayMode: "minimal",
       }}
     >

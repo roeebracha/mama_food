@@ -1,4 +1,5 @@
-import { Text } from "@/components/ui/text";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ChefHat } from "lucide-react-native";
 import { View } from "react-native";
 
 type PlaceholderScreenProps = {
@@ -8,11 +9,8 @@ type PlaceholderScreenProps = {
 
 export function PlaceholderScreen({ title, body }: PlaceholderScreenProps) {
   return (
-    <View className="bg-background flex-1 items-center justify-center gap-3 px-8">
-      <Text className="text-center" variant="h3">
-        {title}
-      </Text>
-      <Text className="text-muted-foreground text-center">{body}</Text>
+    <View className="bg-background flex-1 justify-center">
+      <EmptyState body={body} icon={ChefHat} title={title} />
     </View>
   );
 }

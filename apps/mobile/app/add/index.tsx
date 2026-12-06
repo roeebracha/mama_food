@@ -1,13 +1,18 @@
 import { useLibrary } from "@/components/library-provider";
+import { Icon } from "@/components/ui/icon";
+import { Notice } from "@/components/ui/notice";
 import { Text } from "@/components/ui/text";
 import { apiBaseUrl } from "@/lib/api/library";
 import { getSupabase } from "@/lib/auth/client";
+import { cardShadow, type ColorSchemeName } from "@/lib/design";
 import { extractionService } from "@/lib/extraction/service";
 import { compressForUpload, uploadJpeg } from "@/lib/images/upload";
 import { createId } from "@/lib/ids";
 import type { ExtractableSourceType } from "@mama/shared";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
+import { Camera, Images, Smartphone, type LucideIcon } from "lucide-react-native";
+import { useColorScheme } from "nativewind";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -16,6 +21,7 @@ type Choice = {
   body: string;
   source: "camera" | "library";
   sourceType: ExtractableSourceType;
+  icon: LucideIcon;
 };
 
 const choices: Choice[] = [
@@ -24,24 +30,29 @@ const choices: Choice[] = [
     body: "פתק בכתב יד, מחברת, או דף על השולחן.",
     source: "camera",
     sourceType: "handwritten",
+    icon: Camera,
   },
   {
     title: "בחירה מהגלריה",
     body: "תמונה שכבר צילמתם.",
     source: "library",
     sourceType: "photo",
+    icon: Images,
   },
   {
     title: "צילום מסך",
     body: "צילום מסך ששמרתם מוואטסאפ, מאינסטגרם או מטיקטוק.",
     source: "library",
     sourceType: "screenshot",
+    icon: Smartphone,
   },
 ];
 
 export default function AddRecipeScreen() {
   const router = useRouter();
   const { rememberPreview } = useLibrary();
+  const { colorScheme } = useColorScheme();
+  const scheme: ColorSchemeName = colorScheme === "dark" ? "dark" : "light";
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -97,23 +108,31 @@ export default function AddRecipeScreen() {
   }
 
   return (
-    <View className="bg-background flex-1 gap-3 px-4 py-4">
+    <View className="bg-background flex-1 gap-4 px-5 py-5">
       <Text className="text-muted-foreground">
-        בוחרים תמונה. הפענוח רץ כעבודה עם סטטוס, לא כקריאה למודל מהטלפון.
+        בוחרים מאיפה מגיע המתכון. אנחנו מפענחים את התמונה, ואתם בודקים את הטיוטה לפני השמירה.
       </Text>
       {choices.map((choice) => (
         <Pressable
           key={choice.title}
+          accessibilityLabel={`${choice.title}. ${choice.body}`}
           accessibilityRole="button"
-          className="bg-card border-border active:opacity-90 rounded-2xl border px-5 py-5"
+          accessibilityState={{ disabled: busy, busy }}
+          className="bg-card border-border active:opacity-90 min-h-[76px] flex-row items-center gap-4 rounded-3xl border px-4 py-4"
           disabled={busy}
           onPress={() => void pick(choice)}
+          style={cardShadow(scheme)}
         >
-          <Text className="font-heebo-bold text-xl">{choice.title}</Text>
-          <Text className="text-muted-foreground mt-1">{choice.body}</Text>
+          <View className="bg-accent h-14 w-14 items-center justify-center rounded-2xl">
+            <Icon as={choice.icon} className="text-accent-foreground" size={26} />
+          </View>
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="font-heebo-bold text-xl">{choice.title}</Text>
+            <Text className="text-muted-foreground">{choice.body}</Text>
+          </View>
         </Pressable>
       ))}
-      {error ? <Text className="text-destructive">{error}</Text> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
     </View>
   );
 }
