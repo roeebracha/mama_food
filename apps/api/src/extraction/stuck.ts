@@ -21,5 +21,5 @@ export function expireStuckProcessingJob(
   if (now.getTime() - updatedAt < limitMs) {
     return null;
   }
-  return failJob(job, STUCK_JOB_MESSAGE);
+  return failJob(job, STUCK_JOB_MESSAGE, now);
 }

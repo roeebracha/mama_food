@@ -32,6 +32,18 @@ select ok(
   'authenticated cannot delete extraction jobs'
 );
 select ok(
+  not has_table_privilege('authenticated', 'public.extraction_jobs', 'TRUNCATE'),
+  'authenticated cannot truncate extraction jobs'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.extraction_jobs', 'REFERENCES'),
+  'authenticated has no references privilege on extraction jobs'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.extraction_jobs', 'TRIGGER'),
+  'authenticated has no trigger privilege on extraction jobs'
+);
+select ok(
   not has_table_privilege('anon', 'public.extraction_jobs', 'SELECT'),
   'anon cannot read extraction jobs'
 );
