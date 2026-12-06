@@ -52,6 +52,7 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 - The current sign-in provider is Google only. Keep a provider port so Sign in with Apple can be added before a public iOS release (ADR-012). Do not hard-code Google outside that adapter.
 - Google sign-in always sends a nonce. Hash the raw nonce with SHA-256 hex. If the ID token has no nonce claim, fail the sign-in. Do not skip nonce checks in Supabase unless a new ADR says so.
 - A profile row is created by the auth trigger (`id` = `auth.users.id`). An authenticated user may update only `display_name` (ADR-013). Starter categories are inserted by `apps/api` at signup, not by SQL.
+- Deleting a category that still has recipes is rejected by the foreign key (`ON DELETE RESTRICT` on `recipe_categories.category_id`).
 - User profiles also store the provider and its subject id, copied from `auth.identities`, never from `user_metadata`.
 
 ## UI
