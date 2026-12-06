@@ -400,6 +400,8 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 
 **Consequences.** Deleting the auth user cascades to the profile, recipes, and categories. Signup bootstrap must be safe to call twice: if the shelves already exist, it does not insert them again.
 
+**Update.** An authenticated user may update only `display_name` on their own profile. `provider`, `provider_subject`, and `id` are written by the security-definer triggers, not by the user. There is no insert or delete grant for `authenticated`. Account deletion still goes through the service role, which deletes `auth.users` and cascades.
+
 ---
 
 ## ADR-014 — The API queries Postgres with the user's JWT
@@ -475,7 +477,7 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 | 010 | Categories are user-owned; the six names are a signup seed, not a system list |
 | 011 | Cook mode is deferred; the large-type design is parked on #6 |
 | 012 | Google sign-in only for now; nonce checks are required; the auth port can add Apple before a public iOS release |
-| 013 | Profile row from an auth trigger; starter categories from the API |
+| 013 | Profile row from an auth trigger; users may update only display_name; starter categories from the API |
 | 014 | The API queries Postgres with the user JWT; the service role only deletes the auth user |
 | 015 | Recipe photos are a private bucket at `users/{uid}/...`; the API mints signed URLs |
 | 016 | Extraction is a server job through AI Gateway; the draft must pass the shared zod schema |
