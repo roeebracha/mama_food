@@ -4,6 +4,7 @@ import { enforceRtl } from "@/lib/rtl";
 
 enforceRtl();
 
+import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { LibraryProvider } from "@/components/library-provider";
 import { NAV_THEME } from "@/lib/theme";
 import { PortalHost } from "@rn-primitives/portal";
@@ -50,6 +51,34 @@ export default function RootLayout() {
   return <RootNavigator />;
 }
 
+function AuthenticatedStack() {
+  const { status } = useAuth();
+  if (status === "loading") {
+    return null;
+  }
+  const signedIn = status === "signedIn";
+  return (
+    <Stack
+      screenOptions={{
+        headerTitleStyle: { fontFamily: "Heebo_700Bold" },
+        headerBackButtonDisplayMode: "minimal",
+      }}
+    >
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="recipe/[id]" options={{ title: "מתכון" }} />
+        <Stack.Screen name="cook/[id]" options={{ title: "מצב בישול" }} />
+        <Stack.Screen name="add/index" options={{ title: "מתכון חדש" }} />
+        <Stack.Screen name="add/processing" options={{ title: "מפענחים" }} />
+        <Stack.Screen name="add/review" options={{ title: "בדיקה ועריכה" }} />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
 function RootNavigator() {
   const { colorScheme } = useColorScheme();
   const scheme = colorScheme === "dark" ? "dark" : "light";
@@ -64,21 +93,11 @@ function RootNavigator() {
   return (
     <ThemeProvider value={NAV_THEME[scheme]}>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-      <LibraryProvider>
-      <Stack
-        screenOptions={{
-          headerTitleStyle: { fontFamily: "Heebo_700Bold" },
-          headerBackButtonDisplayMode: "minimal",
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="recipe/[id]" options={{ title: "מתכון" }} />
-        <Stack.Screen name="cook/[id]" options={{ title: "מצב בישול" }} />
-        <Stack.Screen name="add/index" options={{ title: "מתכון חדש" }} />
-        <Stack.Screen name="add/processing" options={{ title: "מפענחים" }} />
-        <Stack.Screen name="add/review" options={{ title: "בדיקה ועריכה" }} />
-      </Stack>
-      </LibraryProvider>
+      <AuthProvider>
+        <LibraryProvider>
+          <AuthenticatedStack />
+        </LibraryProvider>
+      </AuthProvider>
       <PortalHost />
     </ThemeProvider>
   );

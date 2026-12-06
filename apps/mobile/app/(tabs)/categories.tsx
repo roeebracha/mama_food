@@ -1,3 +1,4 @@
+import { useAuth } from "@/components/auth-provider";
 import { useLibrary } from "@/components/library-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +9,7 @@ import { ScrollView } from "react-native";
 
 export default function CategoriesScreen() {
   const { categories, recipes, addCategory, renameCategory, deleteCategory } = useLibrary();
+  const { signOut } = useAuth();
   const [name, setName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const sorted = [...categories].sort((left, right) => left.sortOrder - right.sortOrder);
@@ -53,6 +55,9 @@ export default function CategoriesScreen() {
           />
         );
       })}
+      <Button onPress={() => void signOut()} variant="ghost">
+        <Text>יציאה</Text>
+      </Button>
     </ScrollView>
   );
 }
