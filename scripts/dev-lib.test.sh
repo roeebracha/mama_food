@@ -186,7 +186,10 @@ done
 kill -INT -- "-${wrap}" 2>/dev/null || true
 wait "$wrap" 2>/dev/null || true
 int_child="$(cat "$int_dir/child")"
-sleep 0.2
+for _ in {1..25}; do
+  kill -0 -- "$int_child" 2>/dev/null || break
+  sleep 0.1
+done
 if kill -0 -- "$int_child" 2>/dev/null; then
   kill -KILL -- "-${wrap}" 2>/dev/null || kill -KILL -- "$int_child" 2>/dev/null || true
   fail "child survived SIGINT"
