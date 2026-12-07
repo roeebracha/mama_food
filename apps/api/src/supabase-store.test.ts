@@ -1,3 +1,4 @@
+import type { Recipe } from "@mama/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
@@ -102,6 +103,85 @@ describe("supabase category delete", () => {
       } as unknown as SupabaseClient;
     });
     expect(await store.deleteCategory(caller, "cat-1")).toBe("in-use");
+  });
+});
+
+// An empty PostgREST result is what RLS looks like. Reads, including
+// extraction_jobs, go out with the caller's JWT, and an empty result is
+// "not this user". Authenticated users can only select that table.
+// Inserts and updates are the service-role test below.
+
+function emptyQuery() {
+  const list = { data: [] as unknown[], error: null, count: 0 };
+  const builder: Record<string, unknown> = {};
+  const chain = () => builder;
+  for (const method of ["select", "insert", "update", "delete", "eq", "order"]) {
+    builder[method] = chain;
+  }
+  builder.maybeSingle = () => Promise.resolve({ data: null, error: null });
+  builder.single = () => Promise.resolve({ data: null, error: null });
+  builder.then = (
+    resolve: (value: typeof list) => unknown,
+    reject?: (reason: unknown) => unknown,
+  ) => Promise.resolve(list).then(resolve, reject);
+  return builder;
+}
+
+describe("supabase store keeps the caller jwt", () => {
+  it("queries with the caller jwt and treats an empty result as missing", async () => {
+    const jwts: string[] = [];
+    const jobOps: string[] = [];
+    const store = createSupabaseStore(
+      async () => undefined,
+      (jwt) => {
+        jwts.push(jwt);
+        return {
+          from: (table: string) => {
+            const query = emptyQuery();
+            if (table === "extraction_jobs") {
+              const pass = query.select as () => unknown;
+              query.select = () => {
+                jobOps.push("select");
+                return pass();
+              };
+              for (const op of ["insert", "update", "delete"]) {
+                query[op] = () => {
+                  throw new Error("authenticated can only select extraction_jobs");
+                };
+              }
+            }
+            return query;
+          },
+          rpc: () => Promise.resolve({ data: null, error: null }),
+          storage: {
+            from: () => ({
+              createSignedUrl: async () => ({
+                data: { signedUrl: "https://signed.test/read" },
+                error: null,
+              }),
+            }),
+          },
+        } as unknown as SupabaseClient;
+      },
+    );
+
+    expect(await store.getRecipe(caller, "recipe-1")).toBeNull();
+    expect(await store.deleteRecipe(caller, "recipe-1")).toBe(false);
+    expect(await store.getJob(caller, "job-1")).toBeNull();
+    expect(jobOps).toEqual(["select"]);
+    expect(await store.renameCategory(caller, "cat-1", "שם")).toBe("missing");
+    expect(await store.listRecipes(caller)).toEqual([]);
+    await expect(
+      store.saveRecipe(caller, { id: "11111111-1111-4111-8111-111111111111" } as Recipe),
+    ).rejects.toThrow("save_recipe returned no row");
+
+    const beforeForeignPath = jwts.length;
+    expect(await store.signRead(caller, "users/user-b/note.jpg")).toBe("forbidden");
+    expect(jwts.length).toBe(beforeForeignPath);
+
+    expect(await store.signRead(caller, "users/user-a/note.jpg")).toBe("https://signed.test/read");
+    expect(jwts.length).toBe(beforeForeignPath + 1);
+    expect(new Set(jwts)).toEqual(new Set([caller.jwt]));
   });
 });
 
