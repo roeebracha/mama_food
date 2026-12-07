@@ -465,6 +465,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Update.** The Hebrew sentence the cook sees is generic. The gateway message, the schema error, and a missing `EXTRACTION_MODEL` are logged on the server. A stuck `processing` job, a download that is not a missing object, and the per-user cap are ADR-020.
 
+**Update.** The Hebrew sentence the cook sees is generic. The gateway message, the schema error, and a missing `EXTRACTION_MODEL` are logged on the server. A stuck `processing` job, a download that is not a missing object, and the per-user cap are ADR-020.
+
 ---
 
 ## ADR-017 — A recipe write is one database function

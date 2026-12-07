@@ -150,7 +150,7 @@ stop_group "$leader"
 if kill -0 -- "$leader" 2>/dev/null; then
   fail "group leader still alive"
 fi
-# TERM is async. Give the child a moment before calling the group leak.
+# TERM is asynchronous. A child can still be alive for a moment after the leader is gone.
 for _ in {1..25}; do
   kill -0 -- "$child" 2>/dev/null || break
   sleep 0.1
@@ -183,7 +183,7 @@ for _ in {1..20}; do
 done
 [[ -f "$int_dir/child" ]] || fail "wrapper did not start"
 # Ctrl+C goes to the foreground process group, not the API's group.
-kill -INT -- "-${wrap}" 2>/dev/null || true
+kill -INT -- "-${wrap}" 2>/dev/null || kill -INT -- "$wrap" 2>/dev/null || true
 wait "$wrap" 2>/dev/null || true
 int_child="$(cat "$int_dir/child")"
 for _ in {1..25}; do

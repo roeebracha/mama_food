@@ -20,7 +20,6 @@ describe("add photo errors", () => {
     );
     expect(addPhotoErrorMessage(new Error("upload-failed"))).toBe(ADD_PHOTO_FAILED_MESSAGE);
   });
-
   it("says when the cook is signed out or the photo is still too large", () => {
     expect(addPhotoErrorMessage(new Error("signed-out"))).toBe(SIGNED_OUT_MESSAGE);
     expect(addPhotoErrorMessage(new Error("image-too-large"))).toBe(IMAGE_TOO_LARGE_MESSAGE);
