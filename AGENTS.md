@@ -43,7 +43,7 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 ## Client boundary
 
 - The mobile app never calls a model provider, an AI SDK, or AI Gateway. Extraction is an async job. The app sends a job and reads status. See ADR-006 and ADR-016.
-- The extraction model id is `EXTRACTION_MODEL`. Do not hard-code a model in the request path. The eval script defaults are only for `pnpm --filter @mama/api eval`, and the photos stay out of git.
+- The extraction model id is `EXTRACTION_MODEL`. Do not hard-code a model in the request path. The eval script defaults are only for `pnpm --filter @mama/api eval`, and the photos stay out of git. Eval loads `apps/api/.env.local`. The AI Gateway key stays in that file (ADR-016). Local jobs finish through `retainBackgroundWork`, because `waitUntil` does not hold the promise off Vercel.
 - A `processing` extraction job that is at least 3 minutes old is failed the next time it is read. Gateway and model errors are logged and stored as one Hebrew sentence. `EXTRACTION_RATE_LIMIT` (default 10) and `EXTRACTION_RATE_WINDOW_SECONDS` (default 3600) cap jobs per user (ADR-020).
 - Supabase is Postgres + Auth + Storage only. No Edge Functions. Business logic belongs in `apps/api`. See ADR-004.
 - Ordinary API reads and writes use the user's JWT so RLS runs. The service role deletes the auth user and writes `extraction_jobs`. It does not read or write recipes (ADR-014, ADR-019).
@@ -52,7 +52,7 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 - Persist storage paths, not full image URLs. The bucket `recipe-images` is private, JPEG only, at most 5 MiB. Paths are `users/{uid}/...` (ADR-015, ADR-019).
 - The current sign-in provider is Google only. Keep a provider port so Sign in with Apple can be added before a public iOS release (ADR-012). Do not hard-code Google outside that adapter.
 - Google sign-in always sends a nonce. Hash the raw nonce with SHA-256 hex. If the ID token has no nonce claim, fail the sign-in. Do not skip nonce checks in Supabase unless a new ADR says so.
-- The dev sign-in button is gated by `isDevLoginEnabled` (ADR-018). It stays off in production and when the Supabase URL is not local. Do not point it at the hosted project.
+- The dev sign-in button is gated by `isDevLoginEnabled` (ADR-018). It stays off in production and when the Supabase URL is not local. A private LAN address counts as local in a dev build, which is how `pnpm dev:phone` signs in. Do not point it at the hosted project. `pnpm dev` keeps Expo in the foreground. Phone mode sets the Expo URLs for that run and does not edit `.env.local`.
 - A profile row is created by the auth trigger (`id` = `auth.users.id`). An authenticated user may update only `display_name` (ADR-013). Starter categories are inserted by `apps/api` at signup, not by SQL.
 - Deleting a category that still has recipes is rejected by the foreign key (`ON DELETE NO ACTION` on `recipe_categories.category_id`). Account deletion clears that user's `recipe_categories` in `clear_recipe_categories_before_profile_delete` before the category cascade (ADR-013).
 - User profiles also store the provider and its subject id, copied from `auth.identities`, never from `user_metadata`.
