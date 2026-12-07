@@ -13,6 +13,7 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
     "nativewind-env.d.ts",
-    "lib/auth/node-crypto.d.ts"
+    "lib/auth/node-crypto.d.ts",
+    "lib/auth/google-scheme.d.cts"
   ]
 }

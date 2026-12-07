@@ -55,4 +55,16 @@ describe("establishSession", () => {
     ).rejects.toThrow("nonce-missing");
     expect(exchange).not.toHaveBeenCalled();
   });
+
+  it("fails when the token nonce is not the hash we gave the provider", async () => {
+    const provider: IdTokenProvider = {
+      name: "google",
+      signIn: vi.fn(async () => ({ idToken: token({ nonce: "sdk-invented" }) })),
+    };
+    const exchange = vi.fn(async () => ({ userId: "user-1" }));
+    await expect(
+      establishSession(provider, { raw: "raw-nonce", hashed: "hashed" }, exchange),
+    ).rejects.toThrow("nonce-mismatch");
+    expect(exchange).not.toHaveBeenCalled();
+  });
 });

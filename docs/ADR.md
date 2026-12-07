@@ -383,7 +383,9 @@ Before a public iOS release, Guideline 4.8 may require Sign in with Apple alongs
 
 **Consequences.** `.env.example` will list empty Google client ID names when the mobile auth PR adds them. No client ID is committed. The session code must not branch on the string `google` except inside the Google adapter.
 
-**Update.** Nonce checks are required. The raw nonce is random bytes, and the value given to Google is the SHA-256 hex of that raw string. Production hashes with `expo-crypto`. Tests inject a hasher (`node:crypto`) so they do not load the native module. Supabase compares that same hex to the nonce claim, so `signInWithIdToken` receives the raw nonce. If the ID token has no nonce claim, sign-in throws `nonce-missing` and the token is not sent. The screen shows one Hebrew sentence for every failure. The code is passed to `console.warn` only when it is a short identifier, never a token or the raw nonce. Skipping nonce checks in the Supabase dashboard is not allowed unless a new ADR says so.
+**Update.** Nonce checks are required. The raw nonce is random bytes, and the value given to Google is the SHA-256 hex of that raw string. Production hashes with `expo-crypto`. Tests inject a hasher (`node:crypto`) so they do not load the native module. Supabase compares that same hex to the nonce claim, so `signInWithIdToken` receives the raw nonce. If the ID token has no nonce claim, sign-in throws `nonce-missing` and the token is not sent. If the claim is present but is not that hash, sign-in throws `nonce-mismatch` and the token is not sent. The screen shows one Hebrew sentence for a failure, and nothing when the cook cancels. The code is passed to `console.warn` only when it is a short identifier, never a token or the raw nonce. Skipping nonce checks in the Supabase dashboard is not allowed unless a new ADR says so.
+
+**Update.** The original `@react-native-google-signin/google-signin` `signIn` does not accept a nonce. On iOS the native call is `signInWithPresentingViewController` without one, so AppAuth may put its own nonce in the ID token. On Android the legacy Play Services client has no nonce API, so the token has none. Passing `{ nonce }` from JavaScript was a cast around a type that does not include it, and the native modules ignore it. Supabase then rejects the exchange: a nonce we did not choose, or a nonce we sent when the token has none. The phone now uses Google's authorization-code flow with PKCE (`expo-auth-session`). The hashed nonce is the OAuth `nonce` parameter, which Google copies into the ID token. iOS uses the iOS client id, Android the Android client id, and the redirect is `com.googleusercontent.apps.<prefix>:/oauth2redirect`. The web client id remains what a browser build uses. The reversed scheme is added at build time from the client id. It is not committed. The session is still `signInWithIdToken` with the raw nonce. Do not turn Skip nonce check on to make the old native call work.
 
 ---
 
@@ -569,7 +571,7 @@ The count uses index `extraction_jobs_user_created_idx` on `(user_id, created_at
 | 009 | Secrets in the environment; the client never calls a model |
 | 010 | Categories are user-owned; the six names are a signup seed, not a system list |
 | 011 | Cook mode is deferred; the large-type design is parked on #6 |
-| 012 | Google sign-in only for now; nonce checks are required; the auth port can add Apple before a public iOS release |
+| 012 | Google sign-in only for now; the hashed nonce goes on the OAuth request; the auth port can add Apple before a public iOS release |
 | 013 | Profile row from an auth trigger; users may update only display_name; starter categories from the API |
 | 014 | The API queries Postgres with the user JWT; the service role deletes the auth user and writes extraction jobs |
 | 015 | Recipe photos are a private bucket at `users/{uid}/...`; the API mints signed URLs |

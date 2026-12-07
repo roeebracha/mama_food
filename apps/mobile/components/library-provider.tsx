@@ -2,6 +2,7 @@ import { mockCategories, mockRecipes, type Category, type Recipe } from "@mama/s
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
 
 import {
+  ApiError,
   apiBaseUrl,
   createCategory,
   createRecipe,
@@ -10,6 +11,7 @@ import {
   renameRemoteCategory,
 } from "@/lib/api/library";
 import { getSupabase } from "@/lib/auth/client";
+import { runWithLiveSession } from "@/lib/auth/live-session";
 import { reduceLibrary, type LibraryState } from "@/lib/library-state";
 
 const remote = apiBaseUrl() !== null;
@@ -33,11 +35,6 @@ type LibraryContextValue = {
   deleteCategory: (id: string) => Promise<boolean>;
 };
 
-async function accessToken(): Promise<string | null> {
-  const session = (await getSupabase()?.auth.getSession())?.data.session;
-  return session?.access_token ?? null;
-}
-
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
@@ -60,13 +57,28 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "local-fixtures" });
         return;
       }
-      const token = session.access_token;
-      void loadLibrary(token)
+      // Use the session from this event. Calling getSession inside the callback
+      // deadlocks the auth client's lock.
+      void loadLibrary(session.access_token)
         .then((loaded) => {
           dispatch({ type: "replace", recipes: loaded.recipes, categories: loaded.categories });
         })
-        .catch(() => {
-          dispatch({ type: "clear" });
+        .catch((error: unknown) => {
+          if (!(error instanceof ApiError) || error.status !== 401) {
+            dispatch({ type: "clear" });
+            return;
+          }
+          void runWithLiveSession((token) => loadLibrary(token))
+            .then((loaded) => {
+              if (!loaded) {
+                dispatch({ type: "clear" });
+                return;
+              }
+              dispatch({ type: "replace", recipes: loaded.recipes, categories: loaded.categories });
+            })
+            .catch(() => {
+              dispatch({ type: "clear" });
+            });
         });
     });
     return () => {
@@ -86,11 +98,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "add-recipe", recipe, previews: {} });
           return recipe;
         }
-        const token = await accessToken();
-        if (!token) {
+        const saved = await runWithLiveSession((token) => createRecipe(token, recipe));
+        if (!saved) {
           return null;
         }
-        const saved = await createRecipe(token, recipe);
         dispatch({ type: "add-recipe", recipe: saved, previews: {} });
         return saved;
       },
@@ -103,8 +114,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "add-category", name: trimmed });
           return true;
         }
-        const token = await accessToken();
-        const created = token ? await createCategory(token, trimmed) : null;
+        const created = await runWithLiveSession((token) => createCategory(token, trimmed));
         if (!created) {
           return false;
         }
@@ -120,8 +130,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "rename-category", id, name: trimmed });
           return true;
         }
-        const token = await accessToken();
-        if (!token || !(await renameRemoteCategory(token, id, trimmed))) {
+        const renamed = await runWithLiveSession((token) => renameRemoteCategory(token, id, trimmed));
+        if (!renamed) {
           return false;
         }
         dispatch({ type: "rename-category", id, name: trimmed });
@@ -136,8 +146,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "delete-category", id });
           return true;
         }
-        const token = await accessToken();
-        if (!token || !(await deleteRemoteCategory(token, id))) {
+        const removed = await runWithLiveSession((token) => deleteRemoteCategory(token, id));
+        if (!removed) {
           return false;
         }
         dispatch({ type: "delete-category", id });

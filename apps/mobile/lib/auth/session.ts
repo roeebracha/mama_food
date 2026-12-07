@@ -1,4 +1,4 @@
-import { idTokenHasNonce } from "./nonce";
+import { idTokenNonce } from "./nonce";
 
 export type AuthProviderName = "google" | "apple";
 
@@ -48,8 +48,14 @@ export async function establishSession(
   }) => Promise<{ userId: string }>,
 ): Promise<{ userId: string }> {
   const result = await provider.signIn({ rawNonce: nonce.raw, hashedNonce: nonce.hashed });
-  if (!idTokenHasNonce(result.idToken)) {
+  const claim = idTokenNonce(result.idToken);
+  if (!claim) {
     throw new Error("nonce-missing");
+  }
+  // Supabase hashes the raw nonce and compares it to this claim. A token that
+  // carries some other nonce (the iOS SDK's own, for example) must not be sent.
+  if (claim.toLowerCase() !== nonce.hashed.toLowerCase()) {
+    throw new Error("nonce-mismatch");
   }
   return exchange({
     provider: provider.name,

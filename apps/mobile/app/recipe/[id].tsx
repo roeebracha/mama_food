@@ -1,7 +1,7 @@
 import { useLibrary, useRecipe } from "@/components/library-provider";
 import { Text } from "@/components/ui/text";
 import { apiBaseUrl, apiJson } from "@/lib/api/library";
-import { getSupabase } from "@/lib/auth/client";
+import { runWithLiveSession } from "@/lib/auth/live-session";
 import { categoryNames, sourceLabel, timeSummary } from "@/lib/recipe-labels";
 import type { Ingredient } from "@mama/shared";
 import { Link, Stack, useLocalSearchParams } from "expo-router";
@@ -87,15 +87,10 @@ function RecipePhoto({ path, localUri }: { path: string; localUri?: string }) {
     }
     let cancelled = false;
     void (async () => {
-      const token = (await getSupabase()?.auth.getSession())?.data.session?.access_token;
-      if (!token) {
-        return;
-      }
-      const body = await apiJson<{ signedUrl: string }>(
-        `/v1/images?path=${encodeURIComponent(path)}`,
-        token,
+      const body = await runWithLiveSession((token) =>
+        apiJson<{ signedUrl: string }>(`/v1/images?path=${encodeURIComponent(path)}`, token),
       );
-      if (!cancelled) {
+      if (!cancelled && body) {
         setRemote(body.signedUrl);
       }
     })();

@@ -1,18 +1,34 @@
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
+import { supabasePublicConfig } from "@/lib/auth/client";
 import { isDevLoginEnabled } from "@/lib/auth/dev-login";
 import { googleAuthConfigured } from "@/lib/auth/google";
-import { reportSignInFailure } from "@/lib/auth/sign-in-failure";
-import { supabasePublicConfig } from "@/lib/auth/client";
+import {
+  clearSignedOutReason,
+  missingSignInConfigMessage,
+  peekSignedOutReason,
+  reportSignInFailure,
+  SESSION_EXPIRED_MESSAGE,
+} from "@/lib/auth/sign-in-failure";
 import { useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 
 export default function SignInScreen() {
   const { status, signIn, signInDev } = useAuth();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    peekSignedOutReason() === "expired" ? SESSION_EXPIRED_MESSAGE : null,
+  );
   const [busy, setBusy] = useState(false);
-  const ready = status !== "unconfigured" && supabasePublicConfig() && googleAuthConfigured();
+  const supabaseReady = status !== "unconfigured" && Boolean(supabasePublicConfig());
+  const googleReady = googleAuthConfigured();
+  const ready = supabaseReady && googleReady;
+
+  function beginAttempt(): void {
+    clearSignedOutReason();
+    setBusy(true);
+    setError(null);
+  }
   const devLogin = isDevLoginEnabled({
     dev: __DEV__,
     supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
@@ -28,11 +44,13 @@ export default function SignInScreen() {
         <Button
           disabled={busy}
           onPress={() => {
-            setBusy(true);
-            setError(null);
+            beginAttempt();
             void signIn()
               .catch((error: unknown) => {
-                setError(reportSignInFailure(error));
+                const message = reportSignInFailure(error, "google");
+                if (message) {
+                  setError(message);
+                }
               })
               .finally(() => setBusy(false));
           }}
@@ -45,11 +63,13 @@ export default function SignInScreen() {
         <Button
           disabled={busy}
           onPress={() => {
-            setBusy(true);
-            setError(null);
+            beginAttempt();
             void signInDev()
               .catch((error: unknown) => {
-                setError(reportSignInFailure(error));
+                const message = reportSignInFailure(error, "dev");
+                if (message) {
+                  setError(message);
+                }
               })
               .finally(() => setBusy(false));
           }}
@@ -61,7 +81,11 @@ export default function SignInScreen() {
       ) : null}
       {!ready && !devLogin ? (
         <Text className="text-center">
-          חסרים משתני סביבה: כתובת Supabase, מפתח anon, ומזהה לקוח של גוגל.
+          {missingSignInConfigMessage({
+            supabase: supabaseReady,
+            google: googleReady,
+            platform: Platform.OS,
+          })}
         </Text>
       ) : null}
       {error ? <Text className="text-destructive text-center">{error}</Text> : null}
