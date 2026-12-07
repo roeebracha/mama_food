@@ -1,6 +1,6 @@
 # Mama
 
-Mama, the app's animated grandmother, in 16 poses: one Lottie file per pose, played by the `Mama` component (`design/mama/Mama.tsx`).
+Mama, the app's animated grandmother, in 16 poses: one Lottie file per pose, played by the `Mama` component (`apps/mobile/components/mama.tsx`).
 
 **Props the consumer provides:** `pose` (one of the 16 keys), `size` in points (default 160), optional `loop` to override the pose's default, `onDone` for play-once poses, and an `accessibilityLabel` only when there is no caption beside her.
 

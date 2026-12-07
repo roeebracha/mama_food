@@ -1,11 +1,10 @@
 # mama design
 
-Mama the character (16 animated poses), the app icon, the login lockup, the wordmark and usage patterns, drawn in the colors of design system v2 (ADR-023). Colors, type and spacing are not defined here: they live in `apps/mobile/lib/design-tokens.ts` (mirrored in `global.css`) and in the Design System. This folder is reference material: nothing here is imported by `apps/mobile` yet. Wiring Mama in (adding `lottie-react-native`, moving `Mama.tsx` into `apps/mobile/components/mama/`) is a separate change.
+Mama the character (16 animated poses), the app icon, the login lockup, the wordmark and usage patterns, drawn in the colors of design system v2 (ADR-023). Colors, type and spacing are not defined here: they live in `apps/mobile/lib/design-tokens.ts` (mirrored in `global.css`) and in the Design System. The app imports none of these files directly: it ships copies of the logos (`apps/mobile/assets/images/`) and of the poses it uses (`apps/mobile/assets/mama/`), and plays them with `apps/mobile/components/mama.tsx`.
 
 | Path | What |
 | --- | --- |
 | `mama/mama-<pose>.json` | Lottie animation per pose (512×512, 30fps, transparent) |
-| `mama/Mama.tsx` | React Native component that plays a pose |
 | `mama/previews/mama-<pose>.webp` | Animated preview per pose |
 | `logos/` | App icon, Android adaptive foreground, login lockup and wordmark, each with a dark variant where it has text (SVG masters + PNG exports) |
 | `patterns/` | Guidelines for the Mama component and the loading, login, empty, error and toast patterns |
@@ -70,23 +69,19 @@ Every pose is a Lottie file in `design/mama/` with an animated WebP preview in `
 
 ### In the app (Expo / React Native)
 
-```bash
-npx expo install lottie-react-native
-```
-
-Copy `design/mama/*.json` and `design/mama/Mama.tsx` into `apps/mobile/components/mama/`. Then:
+The app plays Mama with `apps/mobile/components/mama.tsx` (`lottie-react-native`). It ships only the poses a screen uses: their JSON is in `apps/mobile/assets/mama/` and their behaviour (loops or plays once, Reduce Motion still frame) in `apps/mobile/lib/mama-poses.ts`. To use a new pose, copy `design/mama/mama-<pose>.json` into `apps/mobile/assets/mama/` and add it to `mama-poses.ts` and the `SOURCES` map, in the same change as the screen that shows it.
 
 ```tsx
-import { Mama } from '@/components/mama/Mama';
+import { Mama, MAMA_DELAY_MS } from "@/components/mama";
 
-// loading
-<Mama pose="stir" size={180} />
+// loading: no Mama for waits under a second
+<Mama delayMs={MAMA_DELAY_MS} pose="stir" size={180} />
 
-// after sign-in: wave once, then hand over to the home screen
-<Mama pose="wave" size={200} onDone={() => router.replace('/home')} />
+// empty list
+<Mama pose="sleep" size={160} />
 ```
 
-`Mama` loops "loop" poses, plays "plays once" poses a single time, and shows a still frame when Reduce Motion is on. On the web, play the same JSON with `lottie-web` (or `@lottiefiles/dotlottie-react`). The WebP files are previews and a fallback for places that can't run Lottie (emails, README files, a GIF-only CMS).
+`Mama` loops looping poses, plays the others once, and shows a still frame when Reduce Motion is on. On the web build Mama keeps her space but is not drawn: Lottie on web needs `@lottiefiles/dotlottie-react`, which loads its renderer from a CDN. The WebP files are previews and a fallback for places that can't run Lottie (emails, README files, a GIF-only CMS).
 
 ### Which pose when
 

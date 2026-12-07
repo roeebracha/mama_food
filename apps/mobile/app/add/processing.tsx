@@ -1,16 +1,18 @@
+import { Mama } from "@/components/mama";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { extractionService } from "@/lib/extraction/service";
 import type { ExtractionJob, ExtractionStatus } from "@mama/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 
+// Mama's lines: first person, feminine (design/README.md, Content fundamentals).
 const statusCopy: Record<ExtractionStatus, string> = {
-  queued: "התמונה בתור.",
-  processing: "מפענחים את המתכון.",
+  queued: "התמונה בתור, עוד רגע אני מתחילה.",
+  processing: "קוראת את המתכון…",
   done: "הטיוטה מוכנה.",
-  failed: "לא הצלחנו לפענח את התמונה.",
+  failed: "לא הצלחתי לקרוא את התמונה.",
 };
 
 export default function ProcessingScreen() {
@@ -52,7 +54,7 @@ export default function ProcessingScreen() {
     <>
       <Stack.Screen options={{ title: "מפענחים" }} />
       <View className="bg-background flex-1 items-center justify-center gap-4 px-8">
-        {status === "failed" ? null : <ActivityIndicator size="large" />}
+        <Mama pose={status === "failed" ? "confused" : "read"} size={180} />
         <Text className="text-center" variant="title2">
           {statusCopy[status]}
         </Text>

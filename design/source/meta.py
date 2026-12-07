@@ -1,4 +1,4 @@
-# One source of truth for the pose catalogue (README table, gallery, Mama.tsx).
+# One source of truth for the pose catalogue (README table, gallery, apps/mobile/lib/mama-poses.ts).
 # key, name, plays ('loop' = a state that runs as long as it lasts, 'once' = a moment that ends at rest),
 # use (app moment), Hebrew sample line in Mama's voice, poster frame (reduced motion)
 POSES = [
