@@ -3,9 +3,8 @@ import path from "node:path";
 
 import { draftFromModel } from "../extraction/draft";
 import { extractWithUsage } from "../extraction/gateway";
+import { evalModelList } from "./models";
 import { scoreExtraction, type ExpectedRecipe } from "./score";
-
-const DEFAULT_MODELS = ["google/gemini-3.5-flash", "openai/gpt-4.1", "anthropic/claude-haiku-4.5"];
 
 const imageExt = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 
@@ -19,10 +18,7 @@ async function readExpected(file: string): Promise<ExpectedRecipe | null> {
 
 async function main() {
   const dir = process.env.EXTRACTION_EVAL_DIR ?? "eval/photos";
-  const models = (process.env.EXTRACTION_EVAL_MODELS ?? DEFAULT_MODELS.join(","))
-    .split(",")
-    .map((model) => model.trim())
-    .filter((model) => model.length > 0);
+  const models = evalModelList(process.env.EXTRACTION_EVAL_MODELS);
   let names: string[];
   try {
     names = (await readdir(dir)).filter((name) => imageExt.has(path.extname(name).toLowerCase()));
