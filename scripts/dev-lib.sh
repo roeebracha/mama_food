@@ -163,14 +163,34 @@ supabase_listen_port() {
   port_of_url "$url" 54321
 }
 
-# pid is the leader of a background process group (the shell must be set -m).
+# Signal pid and every process it spawned, deepest first.
+# Used when pid is not a process-group leader, which is what happens when bash
+# job control cannot claim the terminal (GitHub Actions, no tty).
+signal_descendants() {
+  local signal="$1" pid="$2" child
+  local children=""
+  children="$(pgrep -P "$pid" 2>/dev/null || true)"
+  for child in $children; do
+    signal_descendants "$signal" "$child"
+  done
+  kill "-${signal}" -- "$pid" 2>/dev/null || true
+}
+
+# pid is the API process started in the background. With job control it leads
+# its own process group. Without a terminal it does not, so the group signal
+# misses its children and we walk them instead.
 stop_group() {
   local pid="${1:-}"
   if [[ -z "$pid" ]]; then
     return 0
   fi
-  if kill -0 -- "$pid" 2>/dev/null; then
-    kill -TERM -- "-${pid}" 2>/dev/null || kill -TERM -- "$pid" 2>/dev/null || true
+  if ! kill -0 -- "$pid" 2>/dev/null; then
+    return 0
+  fi
+  if kill -0 -- "-${pid}" 2>/dev/null; then
+    kill -TERM -- "-${pid}" 2>/dev/null || true
+  else
+    signal_descendants TERM "$pid"
   fi
   wait "$pid" 2>/dev/null || true
 }

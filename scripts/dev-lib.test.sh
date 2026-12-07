@@ -177,7 +177,7 @@ for _ in {1..20}; do
 done
 [[ -f "$int_dir/child" ]] || fail "wrapper did not start"
 # Ctrl+C goes to the foreground process group, not the API's group.
-kill -INT -- "-${wrap}" 2>/dev/null || true
+kill -INT -- "-${wrap}" 2>/dev/null || kill -INT -- "$wrap" 2>/dev/null || true
 wait "$wrap" 2>/dev/null || true
 int_child="$(cat "$int_dir/child")"
 sleep 0.2
