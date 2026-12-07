@@ -149,6 +149,11 @@ stop_group "$leader"
 if kill -0 -- "$leader" 2>/dev/null; then
   fail "group leader still alive"
 fi
+# TERM is asynchronous. A child can still be alive for a moment after the leader is gone.
+for _ in {1..25}; do
+  kill -0 -- "$child" 2>/dev/null || break
+  sleep 0.1
+done
 if kill -0 -- "$child" 2>/dev/null; then
   kill -KILL -- "$child" 2>/dev/null || true
   fail "child survived stop_group"
@@ -180,7 +185,10 @@ done
 kill -INT -- "-${wrap}" 2>/dev/null || kill -INT -- "$wrap" 2>/dev/null || true
 wait "$wrap" 2>/dev/null || true
 int_child="$(cat "$int_dir/child")"
-sleep 0.2
+for _ in {1..25}; do
+  kill -0 -- "$int_child" 2>/dev/null || break
+  sleep 0.1
+done
 if kill -0 -- "$int_child" 2>/dev/null; then
   kill -KILL -- "-${wrap}" 2>/dev/null || kill -KILL -- "$int_child" 2>/dev/null || true
   fail "child survived SIGINT"
