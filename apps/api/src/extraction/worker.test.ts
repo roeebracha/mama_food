@@ -117,6 +117,37 @@ describe("extraction worker", () => {
     expect(failed.error).not.toContain("EXTRACTION_MODEL");
     expect(logged).toEqual(["EXTRACTION_MODEL is unset"]);
   });
+
+  it("fails with the generic Hebrew message and logs a model timeout", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    const logged: { message: string; error: unknown }[] = [];
+    const timeout = new Error("The operation was aborted due to timeout");
+    timeout.name = "TimeoutError";
+    const failed = await runExtractionJob({
+      store,
+      caller,
+      job: started,
+      bytes: new Uint8Array([1]),
+      modelId: "test-model",
+      callModel: async () => {
+        throw timeout;
+      },
+      log: (message, error) => {
+        logged.push({ message, error });
+      },
+    });
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
+    expect(JSON.stringify(failed)).not.toContain("aborted");
+    expect(logged[0]?.message).toBe("extraction model call timed out");
+    expect(logged[0]?.error).toBe(timeout);
+    expect((await store.getJob(caller, started.id))?.error).toBe(EXTRACTION_FAILED_MESSAGE);
+  });
 });
 
 describe("scheduled extraction", () => {

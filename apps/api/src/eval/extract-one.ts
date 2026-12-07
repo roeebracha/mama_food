@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 
 import { draftFromModel } from "../extraction/draft";
 import { extractWithUsage } from "../extraction/gateway";
+import { extractionModelTimeoutMs } from "../extraction/limits";
 import { modelIdForOneShot } from "./models";
 import { mediaTypeForPhoto, photoPathFromArgv, redactSecrets } from "./photo-file";
 
@@ -32,6 +33,7 @@ export async function extractOnePhoto(photoPath: string): Promise<void> {
       bytes,
       sourceType: "photo",
       mediaType: mediaTypeForPhoto(absolute),
+      abortSignal: AbortSignal.timeout(extractionModelTimeoutMs()),
     });
     const draft = draftFromModel(result.output, "photo", [
       { id: "extract-one", path: `users/local/${path.basename(absolute)}` },

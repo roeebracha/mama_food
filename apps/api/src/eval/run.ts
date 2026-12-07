@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 
 import { draftFromModel } from "../extraction/draft";
 import { extractWithUsage } from "../extraction/gateway";
+import { extractionModelTimeoutMs } from "../extraction/limits";
 import { evalModelList } from "./models";
 import { mediaTypeForPhoto } from "./photo-file";
 import { scoreExtraction, type ExpectedRecipe } from "./score";
@@ -43,7 +44,13 @@ async function main() {
     for (const modelId of models) {
       const started = Date.now();
       try {
-        const result = await extractWithUsage({ modelId, bytes, sourceType: "photo", mediaType });
+        const result = await extractWithUsage({
+          modelId,
+          bytes,
+          sourceType: "photo",
+          mediaType,
+          abortSignal: AbortSignal.timeout(extractionModelTimeoutMs()),
+        });
         const draft = draftFromModel(result.output, "photo", [
           { id: "eval", path: `users/eval/${name}` },
         ]);

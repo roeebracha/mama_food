@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { extractionRateLimitFromEnv } from "./limits";
+import { extractionModelTimeoutMs, extractionRateLimitFromEnv } from "./limits";
+import { STUCK_PROCESSING_MS } from "./stuck";
 
 describe("extraction rate limit config", () => {
   it("defaults to 10 jobs per hour", () => {
@@ -27,5 +28,28 @@ describe("extraction rate limit config", () => {
     expect(
       extractionRateLimitFromEnv({ EXTRACTION_RATE_WINDOW_SECONDS: "9007199254740991" }).windowMs,
     ).toBe(3_600_000);
+  });
+});
+
+describe("extraction model timeout", () => {
+  it("defaults to 90 seconds, under the stuck window", () => {
+    expect(extractionModelTimeoutMs({})).toBe(90_000);
+    expect(extractionModelTimeoutMs({})).toBeLessThan(STUCK_PROCESSING_MS);
+  });
+
+  it("reads a positive integer that stays below the stuck window", () => {
+    expect(extractionModelTimeoutMs({ EXTRACTION_MODEL_TIMEOUT_MS: "45000" })).toBe(45_000);
+  });
+
+  it("falls back when the value is empty, not an integer, or not below 3 minutes", () => {
+    expect(extractionModelTimeoutMs({ EXTRACTION_MODEL_TIMEOUT_MS: "" })).toBe(90_000);
+    expect(extractionModelTimeoutMs({ EXTRACTION_MODEL_TIMEOUT_MS: "0" })).toBe(90_000);
+    expect(extractionModelTimeoutMs({ EXTRACTION_MODEL_TIMEOUT_MS: "nope" })).toBe(90_000);
+    expect(extractionModelTimeoutMs({ EXTRACTION_MODEL_TIMEOUT_MS: String(STUCK_PROCESSING_MS) })).toBe(
+      90_000,
+    );
+    expect(
+      extractionModelTimeoutMs({ EXTRACTION_MODEL_TIMEOUT_MS: String(STUCK_PROCESSING_MS + 1) }),
+    ).toBe(90_000);
   });
 });
