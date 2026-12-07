@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "../app";
 import { createMemoryStore } from "../memory-store";
 import type { Caller } from "../store";
-import { runExtractionJob } from "./worker";
+import { RecipeImageReadError } from "./image-read";
+import {
+  EXTRACTION_FAILED_MESSAGE,
+  IMAGE_NOT_FOUND_MESSAGE,
+  IMAGE_READ_FAILED_MESSAGE,
+} from "./messages";
+import { runExtractionJob, runScheduledExtraction } from "./worker";
 
 const caller: Caller = { userId: "user-a", jwt: "token-a" };
 
@@ -50,9 +56,157 @@ describe("extraction worker", () => {
       bytes: new Uint8Array([1]),
       modelId: "test-model",
       callModel: async () => ({ title: "" }),
+      log: () => undefined,
     });
     expect(failed.status).toBe("failed");
     expect(failed.result).toBeNull();
+    expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
+    expect(failed.error).not.toContain("title");
+    expect((await store.getJob(caller, started.id))?.status).toBe("failed");
+  });
+
+  it("stores a generic Hebrew error and logs the raw gateway message", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    const logged: unknown[] = [];
+    const failed = await runExtractionJob({
+      store,
+      caller,
+      job: started,
+      bytes: new Uint8Array([1]),
+      modelId: "test-model",
+      callModel: async () => {
+        throw new Error("gateway 500 sk-live-secret and the prompt");
+      },
+      log: (_message, error) => {
+        logged.push(error);
+      },
+    });
+    expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
+    expect(JSON.stringify(failed)).not.toContain("sk-live-secret");
+    expect(logged[0]).toBeInstanceOf(Error);
+    expect((logged[0] as Error).message).toContain("sk-live-secret");
+  });
+
+  it("does not show the model id name when EXTRACTION_MODEL is unset", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    const logged: string[] = [];
+    const failed = await runExtractionJob({
+      store,
+      caller,
+      job: started,
+      bytes: new Uint8Array([1]),
+      modelId: undefined,
+      callModel: async () => {
+        throw new Error("should not be called");
+      },
+      log: (message) => {
+        logged.push(message);
+      },
+    });
+    expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
+    expect(failed.error).not.toContain("EXTRACTION_MODEL");
+    expect(logged).toEqual(["EXTRACTION_MODEL is unset"]);
+  });
+
+  it("fails with the generic Hebrew message and logs a model timeout", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    const logged: { message: string; error: unknown }[] = [];
+    const timeout = new Error("The operation was aborted due to timeout");
+    timeout.name = "TimeoutError";
+    const failed = await runExtractionJob({
+      store,
+      caller,
+      job: started,
+      bytes: new Uint8Array([1]),
+      modelId: "test-model",
+      callModel: async () => {
+        throw timeout;
+      },
+      log: (message, error) => {
+        logged.push({ message, error });
+      },
+    });
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
+    expect(JSON.stringify(failed)).not.toContain("aborted");
+    expect(logged[0]?.message).toBe("extraction model call timed out");
+    expect(logged[0]?.error).toBe(timeout);
+    expect((await store.getJob(caller, started.id))?.error).toBe(EXTRACTION_FAILED_MESSAGE);
+  });
+});
+
+describe("scheduled extraction", () => {
+  it("claims processing before the download, then fails when the object is missing", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    const logged: string[] = [];
+    let statusDuringRead = "";
+    const failed = await runScheduledExtraction({
+      store,
+      caller,
+      job: started,
+      readImage: async () => {
+        statusDuringRead = (await store.getJob(caller, started.id))?.status ?? "";
+        return null;
+      },
+      modelId: "test-model",
+      callModel: async () => {
+        throw new Error("should not be called");
+      },
+      log: (message) => {
+        logged.push(message);
+      },
+    });
+    expect(statusDuringRead).toBe("processing");
+    expect(failed.error).toBe(IMAGE_NOT_FOUND_MESSAGE);
+    expect(logged).toEqual(["extraction image missing"]);
+    expect(JSON.stringify(failed)).not.toContain("NoSuchKey");
+  });
+
+  it("fails with a read message when the download is transient, and keeps the raw error in the log", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    const logged: unknown[] = [];
+    const cause = new RecipeImageReadError(new Error("connect ETIMEDOUT 10.0.0.5"), true);
+    const failed = await runScheduledExtraction({
+      store,
+      caller,
+      job: started,
+      readImage: async () => {
+        throw cause;
+      },
+      modelId: "test-model",
+      callModel: async () => ({ title: "לא" }),
+      log: (_message, error) => {
+        logged.push(error);
+      },
+    });
+    expect(failed.error).toBe(IMAGE_READ_FAILED_MESSAGE);
+    expect(JSON.stringify(failed)).not.toContain("ETIMEDOUT");
+    expect(logged[0]).toBe(cause);
     expect((await store.getJob(caller, started.id))?.status).toBe("failed");
   });
 });

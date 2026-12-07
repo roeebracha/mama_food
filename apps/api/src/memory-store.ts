@@ -1,5 +1,6 @@
 import { extractionJobSchema, type Category, type ExtractionJob, type Recipe } from "@mama/shared";
 
+import { expireStuckProcessingJob } from "./extraction/stuck";
 import type { LibraryStore } from "./store";
 import { ownedUploadPath, pathBelongsToUser } from "./uploads";
 
@@ -19,8 +20,9 @@ function bucket(map: Map<string, Bucket>, userId: string): Bucket {
   return created;
 }
 
-export function createMemoryStore(): LibraryStore {
+export function createMemoryStore(options?: { now?: () => Date }): LibraryStore {
   const users = new Map<string, Bucket>();
+  const now = options?.now ?? (() => new Date());
 
   return {
     async listCategories(caller) {
@@ -102,7 +104,7 @@ export function createMemoryStore(): LibraryStore {
       return data.recipes.length !== before;
     },
     async startJob(caller, input) {
-      const now = new Date().toISOString();
+      const stamp = now().toISOString();
       const job = extractionJobSchema.parse({
         id: crypto.randomUUID(),
         status: "queued",
@@ -110,19 +112,36 @@ export function createMemoryStore(): LibraryStore {
         imageRefs: [{ id: input.imageId, path: input.path }],
         result: null,
         error: null,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: stamp,
+        updatedAt: stamp,
       });
       bucket(users, caller.userId).jobs.push(job);
       return job;
     },
+    async countRecentJobs(caller, sinceIso) {
+      return bucket(users, caller.userId).jobs.filter((job) => job.createdAt >= sinceIso).length;
+    },
     async getJob(caller, id) {
-      return bucket(users, caller.userId).jobs.find((job) => job.id === id) ?? null;
+      const data = bucket(users, caller.userId);
+      const job = data.jobs.find((item) => item.id === id) ?? null;
+      if (!job) {
+        return null;
+      }
+      const expired = expireStuckProcessingJob(job, now());
+      if (!expired) {
+        return job;
+      }
+      await this.saveJob(caller, expired);
+      return data.jobs.find((item) => item.id === id) ?? expired;
     },
     async saveJob(caller, job) {
       const data = bucket(users, caller.userId);
       const index = data.jobs.findIndex((item) => item.id === job.id);
       if (index === -1) {
+        return;
+      }
+      const current = data.jobs[index];
+      if (!current || current.status === "done" || current.status === "failed") {
         return;
       }
       data.jobs[index] = job;
