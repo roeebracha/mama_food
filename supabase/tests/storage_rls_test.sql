@@ -2,6 +2,18 @@ begin;
 
 select no_plan();
 
+select is(
+  (select file_size_limit from storage.buckets where id = 'recipe-images'),
+  5242880::bigint,
+  'recipe-images rejects objects larger than 5 MiB'
+);
+
+select is(
+  (select allowed_mime_types from storage.buckets where id = 'recipe-images'),
+  array['image/jpeg']::text[],
+  'recipe-images accepts jpeg only'
+);
+
 select set_config(
   'request.jwt.claims',
   '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',
