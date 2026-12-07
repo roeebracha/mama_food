@@ -1,9 +1,10 @@
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { draftFromModel } from "../extraction/draft";
 import { extractWithUsage } from "../extraction/gateway";
 import { evalModelList } from "./models";
+import { draftFileName } from "./output";
 import { scoreExtraction, type ExpectedRecipe } from "./score";
 
 const imageExt = new Set([".jpg", ".jpeg", ".png", ".webp"]);
@@ -32,6 +33,10 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  // Drafts land next to the photos, in a gitignored folder, so a person can
+  // compare each one with its image.
+  const outDir = path.join(path.dirname(dir), "output");
+  await mkdir(outDir, { recursive: true });
   const rows: unknown[] = [];
   for (const name of names) {
     const bytes = new Uint8Array(await readFile(path.join(dir, name)));
@@ -46,6 +51,8 @@ async function main() {
         const draft = draftFromModel(result.output, "photo", [
           { id: "eval", path: `users/eval/${name}` },
         ]);
+        const draftFile = path.join(outDir, draftFileName(name, modelId));
+        await writeFile(draftFile, `${JSON.stringify(draft, null, 2)}\n`);
         rows.push({
           photo: name,
           modelId,
@@ -53,6 +60,7 @@ async function main() {
           latencyMs: Date.now() - started,
           inputTokens: result.inputTokens ?? null,
           outputTokens: result.outputTokens ?? null,
+          draftFile,
           score: expected
             ? scoreExtraction(expected, {
                 title: draft.title,
