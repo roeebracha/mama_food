@@ -309,10 +309,10 @@ def phone(cx=256, cy=292):
               pivot=(cx - 9, cy - 18), s='flash.s', o='flash.o')
     return N('phone', [
         R(cx - 21, cy - 34, 42, 68, 9, fill=C['phone']),
-        R(cx - 17, cy - 30, 18, 24, 6, fill='#4C3F5A'),
-        E(cx - 12, cy - 24, 4.5, fill='#1E1726'), E(cx - 12, cy - 24, 1.8, fill='#7C8DAA'),
+        R(cx - 17, cy - 30, 18, 24, 6, fill='#3A3540'),
+        E(cx - 12, cy - 24, 4.5, fill='#1C1A1E'), E(cx - 12, cy - 24, 1.8, fill='#9CB6DA'),
         E(cx - 4, cy - 13, 2.6, fill=C['spark']),
-        E(cx + 9, cy + 20, 5, fill='#4C3F5A'),
+        E(cx + 9, cy + 20, 5, fill='#3A3540'),
         flash,
     ], pivot=(cx, cy), p='phone.p', r='phone.r')
 
@@ -696,7 +696,7 @@ def confused():
 def magnifier_lens():
     x, y = 225, 178
     return N('lens', [
-        E(x, y, 27, fill='#E3F3F8'),
+        E(x, y, 27, fill='#E4EFFC'),
         N('bigeye', [E(x, y + 2, 11, 13.5, fill=C['ink']), E(x - 4, y - 4, 4, fill=C['white']), E(x + 4, y + 7, 1.8, fill=C['white'])],
           pivot=(x, y), p='bigeye.p'),
         E(x, y, 27, fill=C['white'], op=25),

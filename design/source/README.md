@@ -5,7 +5,7 @@ Mama is drawn once, as a rig of vector parts (`mama.py`), and every pose is chor
 | File | What |
 | --- | --- |
 | `rig.py` | Shapes, groups, keyframes; Lottie and SVG emitters |
-| `mama.py` | Palette, geometry, face switches (eyes, mouth, brows), two-bone arm IK, assembly |
+| `mama.py` | Art palette (design system v2), geometry, face switches (eyes, mouth, brows), two-bone arm IK, assembly |
 | `anims.py` | The 16 poses |
 | `meta.py` | Pose catalogue (name, plays once or loops, app moment, Hebrew line, poster frame) |
 | `logos.py` | App icon, adaptive foreground, login lockup, wordmark |
@@ -15,7 +15,7 @@ Mama is drawn once, as a rig of vector parts (`mama.py`), and every pose is chor
 
 ```sh
 cd design/source
-npm --prefix node install lottie-web@5.12.2 @fontsource/fredoka@5.0.0
+npm --prefix node install lottie-web@5.12.2 @fontsource/playpen-sans-hebrew@5.3.0
 pip install playwright pillow fonttools
 python3 -m playwright install chromium   # or set CHROME_PATH to a local Chrome
 python3 build.py stir wave               # some poses; no names = all

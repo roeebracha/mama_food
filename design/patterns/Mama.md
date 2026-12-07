@@ -6,4 +6,4 @@ Mama, the app's animated grandmother, in 16 poses: one Lottie file per pose, pla
 
 **Use** one Mama per screen, centred, with one caption line under her (`caption` or `body`, `space-2` gap). Pick the pose from the Pose library table in the README by the moment, not by mood.
 
-**Do** play "plays once" poses a single time and move on (`onDone`). **Do** let loading poses run as long as the wait. **Don't** shrink her under 56pt, put her on `brand` or photos, mirror anything but `point`, or stack two animations on one screen.
+**Do** play "plays once" poses a single time and move on (`onDone`). **Do** let loading poses run as long as the wait. **Don't** shrink her under 56pt, put her on `brand`, category colors or photos, mirror anything but `point`, or stack two animations on one screen.

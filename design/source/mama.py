@@ -3,16 +3,19 @@ import math, re
 from rig import E, R, P, N, Anim, TOK
 
 # ---------------------------------------------------------------- palette
+# Mama's art palette (design system v2, ADR-023). The UI colors come from the system
+# (apron = brand coral, collar = surface, line work = ink); the rest is drawn from the same
+# family as the category colors. These are illustration colors only, never UI tokens.
 C = dict(
-    skin='#F6B896', skin2='#EBA27F', nose='#D98263', cheek='#F08876',
-    hair='#C9C3BB', hair_front='#D8D2CB', curl='#A79F96', brow='#9C948A',
-    ink='#4A2E24', glasses='#5A3A2C', mouth='#A6433A', mouth_in='#7E2F2A', tongue='#EC7B6C',
-    plum='#7A66A5', plum_arm='#8875B3', plum_dark='#574580', cream='#FFF4E3',
-    apron='#F2783A', apron_dark='#DD6227', pocket='#FFE6CB', stocking='#E5AA88', shoe='#5A3A2C',
-    shadow='#3B2A20', wood='#C98A4B', wood_dark='#9E6631', white='#FFFFFF',
-    teal='#3E9C96', teal_light='#63B9B2', teal_dark='#2E7C77', soup='#F3A43B', soup_dark='#E38A25',
-    steam='#CFC8C1', heart='#E9505E', heart_light='#F47B86', sweat='#8CC8EE', spark='#FFC23D',
-    phone='#3B2F46', screen='#FFF6EA', card='#FFFBF3', card_line='#E2D6C6', tomato='#E9503F', leaf='#5BAA5E',
+    skin='#F6B896', skin2='#EBA27F', nose='#D98263', cheek='#F2868F',
+    hair='#C9C3BB', hair_front='#D8D2CB', curl='#A79F96', brow='#8D8891',
+    ink='#1C1A1E', glasses='#2A2630', mouth='#B23722', mouth_in='#7A2616', tongue='#EF7A8A',
+    plum='#5F8DD3', plum_arm='#71A0E0', plum_dark='#3F6AAE', cream='#FFFFFF',
+    apron='#E4573F', apron_dark='#C9442D', pocket='#FCE6E0', stocking='#E5AA88', shoe='#4A4450',
+    shadow='#1C1A1E', wood='#C98A4B', wood_dark='#9E6631', white='#FFFFFF',
+    teal='#48BFA0', teal_light='#74D0B7', teal_dark='#2F9A7F', soup='#F2B23E', soup_dark='#DE9A24',
+    steam='#D9D4CF', heart='#E4573F', heart_light='#F08A76', sweat='#9CC4F2', spark='#F2B23E',
+    phone='#2A2630', screen='#F7F5F2', card='#FFFFFF', card_line='#E7E3DE', tomato='#E4573F', leaf='#48BFA0',
 )
 
 HC = (256, 168)               # head centre
