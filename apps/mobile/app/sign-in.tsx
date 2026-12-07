@@ -11,11 +11,18 @@ import {
   reportSignInFailure,
   SESSION_EXPIRED_MESSAGE,
 } from "@/lib/auth/sign-in-failure";
+import lockupDark from "@/assets/images/mama-logo-login-dark.png";
+import lockupLight from "@/assets/images/mama-logo-login.png";
+import { useColorScheme } from "nativewind";
 import { useState } from "react";
-import { Platform, View } from "react-native";
+import { Image, Platform, View } from "react-native";
+
+// The login lockup is 560×640; at 220pt wide it is 251pt tall (design/README.md: 200–260pt).
+const LOCKUP_SIZE = { width: 220, height: 251 } as const;
 
 export default function SignInScreen() {
   const { status, signIn, signInDev } = useAuth();
+  const { colorScheme } = useColorScheme();
   const [error, setError] = useState<string | null>(() =>
     peekSignedOutReason() === "expired" ? SESSION_EXPIRED_MESSAGE : null,
   );
@@ -36,7 +43,13 @@ export default function SignInScreen() {
 
   return (
     <View className="bg-background flex-1 items-center justify-center gap-4 px-8">
-      <Text className="font-display text-title-1">מאמא</Text>
+      <Image
+        accessibilityLabel="מאמא"
+        accessibilityRole="image"
+        resizeMode="contain"
+        source={colorScheme === "dark" ? lockupDark : lockupLight}
+        style={LOCKUP_SIZE}
+      />
       <Text className="text-muted-foreground text-center">
         מתכונים במקום אחד. ההתחברות כרגע עם גוגל.
       </Text>

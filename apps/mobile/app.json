@@ -4,7 +4,7 @@
     "slug": "mama",
     "version": "0.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/mama-app-icon.png",
     "scheme": "mama",
     "userInterfaceStyle": "automatic",
     "assetBundlePatterns": [
@@ -15,23 +15,28 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundColor": "#FBF7F2"
+        "foregroundImage": "./assets/images/mama-adaptive-foreground.png",
+        "backgroundColor": "#E4573F"
       }
     },
     "web": {
       "bundler": "metro",
       "output": "server",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/mama-favicon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/mama-logo-login@3x.png",
+          "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#FBF7F2"
+          "backgroundColor": "#F7F5F2",
+          "dark": {
+            "image": "./assets/images/mama-logo-login-dark@3x.png",
+            "backgroundColor": "#141316"
+          }
         }
       ],
       "expo-font",
