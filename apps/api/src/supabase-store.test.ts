@@ -151,6 +151,10 @@ describe("extraction job writes", () => {
                     filters.push(`${column}=${value}`);
                     return query;
                   },
+                  in(column: string, values: string[]) {
+                    filters.push(`${column} in ${values.join(",")}`);
+                    return query;
+                  },
                   then(
                     onFulfilled: (value: { error: null }) => unknown,
                     onRejected?: (reason: unknown) => unknown,
@@ -191,6 +195,7 @@ describe("extraction job writes", () => {
     expect(serviceOps[1]?.filters).toEqual([
       "id=11111111-1111-4111-8111-111111111111",
       "user_id=user-a",
+      "status in queued,processing",
     ]);
   });
 });

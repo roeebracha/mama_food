@@ -2,6 +2,7 @@ import { recipeSchema, type Recipe } from "@mama/shared";
 import { describe, expect, it } from "vitest";
 
 import { createApp } from "./app";
+import { RATE_LIMIT_MESSAGE } from "./extraction/messages";
 import { createMemoryStore } from "./memory-store";
 import type { Caller } from "./store";
 
@@ -199,5 +200,72 @@ describe("api handlers", () => {
       headers: { authorization: "Bearer token-a" },
     });
     expect(await after.json()).toEqual({ categories: [] });
+  });
+
+  it("returns a Hebrew 429 when the caller starts too many jobs, and does not count another caller", async () => {
+    let current = new Date("2026-12-06T08:00:00.000Z");
+    const clock = () => current;
+    const store = createMemoryStore({ now: clock });
+    const app = createApp(store, verify, {
+      rateLimit: { max: 1, windowMs: 60 * 60 * 1000 },
+      now: clock,
+    });
+    const body = JSON.stringify({
+      sourceType: "photo",
+      imageRefs: [{ id: "img", path: "users/user-a/note.jpg" }],
+    });
+    const first = await app.request("/v1/extraction-jobs", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+      body,
+    });
+    expect(first.status).toBe(202);
+    const limited = await app.request("/v1/extraction-jobs", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+      body,
+    });
+    expect(limited.status).toBe(429);
+    const payload = (await limited.json()) as { error: string };
+    expect(payload.error).toBe(RATE_LIMIT_MESSAGE);
+    expect(payload.error).not.toMatch(/gateway|model|rate/i);
+    expect(await store.countRecentJobs({ userId: "user-a", jwt: "token-a" }, "2026-12-06T07:00:00.000Z")).toBe(
+      1,
+    );
+
+    const other = await app.request("/v1/extraction-jobs", {
+      method: "POST",
+      headers: { authorization: "Bearer token-b", "content-type": "application/json" },
+      body: JSON.stringify({
+        sourceType: "photo",
+        imageRefs: [{ id: "img", path: "users/user-b/note.jpg" }],
+      }),
+    });
+    expect(other.status).toBe(202);
+
+    current = new Date("2026-12-06T10:00:00.000Z");
+    const later = await app.request("/v1/extraction-jobs", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+      body,
+    });
+    expect(later.status).toBe(202);
+  });
+
+  it("rejects an extraction job whose image path is not the caller's", async () => {
+    const store = createMemoryStore();
+    const app = createApp(store, verify, { rateLimit: { max: 1, windowMs: 60_000 } });
+    const response = await app.request("/v1/extraction-jobs", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+      body: JSON.stringify({
+        sourceType: "photo",
+        imageRefs: [{ id: "img", path: "users/user-b/note.jpg" }],
+      }),
+    });
+    expect(response.status).toBe(400);
+    expect(await store.countRecentJobs({ userId: "user-a", jwt: "token-a" }, "2020-01-01T00:00:00.000Z")).toBe(
+      0,
+    );
   });
 });

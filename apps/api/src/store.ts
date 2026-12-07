@@ -23,6 +23,7 @@ export type LibraryStore = {
     caller: Caller,
     input: { sourceType: ExtractableSourceType; imageId: string; path: string },
   ): Promise<ExtractionJob>;
+  countRecentJobs(caller: Caller, sinceIso: string): Promise<number>;
   getJob(caller: Caller, id: string): Promise<ExtractionJob | null>;
   saveJob(caller: Caller, job: ExtractionJob): Promise<void>;
   deleteAccount(caller: Caller): Promise<void>;

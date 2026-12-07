@@ -4,6 +4,7 @@ import { apiBaseUrl } from "@/lib/api/library";
 import { runWithLiveSession } from "@/lib/auth/live-session";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/auth/sign-in-failure";
 import { extractionService } from "@/lib/extraction/service";
+import { addPhotoErrorMessage } from "@/lib/extraction/start-error";
 import { compressForUpload, uploadJpeg } from "@/lib/images/upload";
 import { createId } from "@/lib/ids";
 import type { ExtractableSourceType } from "@mama/shared";
@@ -94,8 +95,8 @@ export default function AddRecipeScreen() {
         imageRefs: [{ id: imageId, path }],
       });
       router.push({ pathname: "/add/processing", params: { jobId: job.id } });
-    } catch {
-      setError("לא הצלחנו לפתוח את התמונה. נסו שוב.");
+    } catch (error: unknown) {
+      setError(addPhotoErrorMessage(error));
     } finally {
       setBusy(false);
     }
