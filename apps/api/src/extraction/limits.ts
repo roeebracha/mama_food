@@ -1,6 +1,11 @@
+import { STUCK_PROCESSING_MS } from "./stuck";
+
 export const DEFAULT_EXTRACTION_RATE_LIMIT = 10;
 export const DEFAULT_EXTRACTION_RATE_WINDOW_SECONDS = 60 * 60;
 const MAX_EXTRACTION_RATE_WINDOW_SECONDS = 30 * 24 * 60 * 60;
+
+/** The model call is aborted before the 3-minute read-time safety net. */
+export const DEFAULT_EXTRACTION_MODEL_TIMEOUT_MS = 90_000;
 
 export type ExtractionRateLimit = {
   max: number;
@@ -30,4 +35,14 @@ export function extractionRateLimitFromEnv(
         MAX_EXTRACTION_RATE_WINDOW_SECONDS,
       ) * 1000,
   };
+}
+
+export function extractionModelTimeoutMs(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  return positiveInt(
+    env.EXTRACTION_MODEL_TIMEOUT_MS,
+    DEFAULT_EXTRACTION_MODEL_TIMEOUT_MS,
+    STUCK_PROCESSING_MS - 1,
+  );
 }

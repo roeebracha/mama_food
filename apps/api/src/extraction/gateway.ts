@@ -3,6 +3,7 @@ import { createGateway, generateText, Output } from "ai";
 import type { ExtractableSourceType } from "@mama/shared";
 
 import { modelRecipeSchema } from "./draft";
+import { extractionModelTimeoutMs } from "./limits";
 import type { ModelCall } from "./worker";
 
 function prompt(sourceType: string): string {
@@ -22,6 +23,7 @@ export async function extractWithUsage(input: {
   bytes: Uint8Array;
   sourceType: ExtractableSourceType;
   mediaType?: string;
+  abortSignal?: AbortSignal;
 }): Promise<{ output: unknown; inputTokens?: number; outputTokens?: number }> {
   const gateway = createGateway({
     ...(process.env.AI_GATEWAY_API_KEY ? { apiKey: process.env.AI_GATEWAY_API_KEY } : {}),
@@ -29,6 +31,7 @@ export async function extractWithUsage(input: {
   });
   const result = await generateText({
     model: gateway(input.modelId),
+    abortSignal: input.abortSignal ?? AbortSignal.timeout(extractionModelTimeoutMs()),
     output: Output.object({ schema: modelRecipeSchema }),
     messages: [
       {

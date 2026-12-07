@@ -529,7 +529,9 @@ JPEG only. Not PNG, and not HEIC. `compressForUpload` asks `expo-image-manipulat
 
 **Decision.**
 
-A `processing` job whose `updated_at` is at least 3 minutes old becomes `failed` the next time it is read (`getJob`, which the status poll calls). The message is `הפענוח ארך יותר מדי זמן. נסו שוב.` The write is conditional on the row still being `queued` or `processing`. A late model result does not overwrite `done` or `failed`. There is no worker timer and no cron. The phone already polls. A job nobody reads stays `processing` until the next read.
+A `processing` job whose `updated_at` is at least 3 minutes old becomes `failed` the next time it is read (`getJob`, which the status poll calls). The message is `הפענוח ארך יותר מדי זמן. נסו שוב.` The write is conditional on the row still being `queued` or `processing`. A late model result does not overwrite `done` or `failed`. There is no cron. The phone already polls. A job nobody reads stays `processing` until the next read.
+
+The model call itself is aborted sooner. `generateText` receives `abortSignal: AbortSignal.timeout(EXTRACTION_MODEL_TIMEOUT_MS)`. The default is 90 seconds. Empty, zero, negative, non-integers, and any value that is not strictly below the 3-minute read expiry fall back to 90 seconds, the same rule as the rate-limit numbers. A timeout fails the job with the generic Hebrew sentence `לא הצלחנו לפענח את התמונה. נסו שוב.` The server log says it was a timeout. The Vercel function `maxDuration` is 180 seconds (`api/index.ts`), above the model cap and at or below 300, so the function can download the image, wait out the abort, and write the failure. The 3-minute read expiry stays as the safety net for a function that died without writing: 90 seconds for the model, time to download the private object, and margin for the platform to kill the invocation.
 
 `queued` is not expired. The scheduled run marks the job `processing` before it downloads the image, and it does not stamp `updated_at` again when the download finishes, so a hung download counts toward the 3 minutes. A hung model call is the same clock. `queued` is only the moment between insert and that claim. Expiring it would make a later real queue look stuck. If the task never starts, the screen keeps saying the photo is in the queue. That hole is smaller than a hung download, and it does not need a second clock.
 
@@ -575,4 +577,4 @@ The count uses index `extraction_jobs_user_created_idx` on `(user_id, created_at
 | 017 | Recipe writes go through `save_recipe` in one transaction |
 | 018 | Local development uses email sign-in; the dev button only appears for a local or private LAN URL in a dev build; phone mode does not edit `.env.local` |
 | 019 | Recipe images are JPEG up to 5 MiB; extraction jobs are written only by the service role |
-| 020 | Stuck processing jobs fail on read; model errors stay generic Hebrew; 10 jobs per hour per user |
+| 020 | Model call aborts at 90 seconds; a dead function still fails on read after 3 minutes; 10 jobs per hour per user |

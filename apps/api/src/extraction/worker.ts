@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import type { Caller, LibraryStore } from "../store";
 import { draftFromModel, failJob, finishJob } from "./draft";
 import { RecipeImageReadError } from "./image-read";
+import { extractionModelTimeoutMs } from "./limits";
 import { EXTRACTION_FAILED_MESSAGE, IMAGE_NOT_FOUND_MESSAGE, IMAGE_READ_FAILED_MESSAGE } from "./messages";
 
 export type ExtractionLog = (message: string, error: unknown) => void;
@@ -16,7 +17,20 @@ export type ModelCall = (input: {
   modelId: string;
   bytes: Uint8Array;
   sourceType: ExtractionJob["sourceType"];
+  abortSignal: AbortSignal;
 }) => Promise<unknown>;
+
+export function isModelTimeout(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current && typeof current === "object"; depth += 1) {
+    const name = "name" in current ? String(current.name) : "";
+    if (name === "TimeoutError" || name === "AbortError") {
+      return true;
+    }
+    current = "cause" in current ? current.cause : undefined;
+  }
+  return false;
+}
 
 export async function runExtractionJob(input: {
   store: LibraryStore;
@@ -61,6 +75,7 @@ export async function runExtractionJob(input: {
       modelId: input.modelId,
       bytes: input.bytes,
       sourceType: input.job.sourceType,
+      abortSignal: AbortSignal.timeout(extractionModelTimeoutMs()),
     });
     const done = finishJob(
       processing,
@@ -70,7 +85,11 @@ export async function runExtractionJob(input: {
     return done;
   } catch (error) {
     log(
-      error instanceof ZodError ? "extraction draft failed schema" : "extraction model call failed",
+      error instanceof ZodError
+        ? "extraction draft failed schema"
+        : isModelTimeout(error)
+          ? "extraction model call timed out"
+          : "extraction model call failed",
       error,
     );
     const failed = failJob(processing, EXTRACTION_FAILED_MESSAGE);
