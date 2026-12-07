@@ -106,8 +106,10 @@ describe("supabase category delete", () => {
   });
 });
 
-// An empty PostgREST result is what RLS looks like. The store must ask with
-// the caller's JWT, and it must treat that empty result as "not this user".
+// An empty PostgREST result is what RLS looks like. Reads, including
+// extraction_jobs, go out with the caller's JWT, and an empty result is
+// "not this user". Authenticated users can only select that table.
+// Inserts and updates are the service-role test below.
 
 function emptyQuery() {
   const list = { data: [] as unknown[], error: null, count: 0 };
@@ -128,12 +130,28 @@ function emptyQuery() {
 describe("supabase store keeps the caller jwt", () => {
   it("queries with the caller jwt and treats an empty result as missing", async () => {
     const jwts: string[] = [];
+    const jobOps: string[] = [];
     const store = createSupabaseStore(
       async () => undefined,
       (jwt) => {
         jwts.push(jwt);
         return {
-          from: () => emptyQuery(),
+          from: (table: string) => {
+            const query = emptyQuery();
+            if (table === "extraction_jobs") {
+              const pass = query.select as () => unknown;
+              query.select = () => {
+                jobOps.push("select");
+                return pass();
+              };
+              for (const op of ["insert", "update", "delete"]) {
+                query[op] = () => {
+                  throw new Error("authenticated can only select extraction_jobs");
+                };
+              }
+            }
+            return query;
+          },
           rpc: () => Promise.resolve({ data: null, error: null }),
           storage: {
             from: () => ({
@@ -150,6 +168,7 @@ describe("supabase store keeps the caller jwt", () => {
     expect(await store.getRecipe(caller, "recipe-1")).toBeNull();
     expect(await store.deleteRecipe(caller, "recipe-1")).toBe(false);
     expect(await store.getJob(caller, "job-1")).toBeNull();
+    expect(jobOps).toEqual(["select"]);
     expect(await store.renameCategory(caller, "cat-1", "שם")).toBe("missing");
     expect(await store.listRecipes(caller)).toEqual([]);
     await expect(
@@ -163,5 +182,95 @@ describe("supabase store keeps the caller jwt", () => {
     expect(await store.signRead(caller, "users/user-a/note.jpg")).toBe("https://signed.test/read");
     expect(jwts.length).toBe(beforeForeignPath + 1);
     expect(new Set(jwts)).toEqual(new Set([caller.jwt]));
+  });
+});
+
+describe("extraction job writes", () => {
+  it("uses the service role and always scopes the row to the caller", async () => {
+    const userTables: string[] = [];
+    const serviceOps: { op: string; payload: unknown; filters: string[] }[] = [];
+    const row = {
+      id: "11111111-1111-4111-8111-111111111111",
+      status: "queued" as const,
+      source_type: "photo" as const,
+      source_path: "users/user-a/note.jpg",
+      result: null,
+      error: null,
+      created_at: "2026-12-06T08:00:00.000Z",
+      updated_at: "2026-12-06T08:00:00.000Z",
+    };
+    const store = createSupabaseStore(
+      async () => undefined,
+      () =>
+        ({
+          from(table: string) {
+            userTables.push(table);
+            throw new Error("user jwt must not write extraction jobs");
+          },
+        }) as unknown as SupabaseClient,
+      () =>
+        ({
+          from() {
+            return {
+              insert(payload: unknown) {
+                return {
+                  select() {
+                    return {
+                      single: () => {
+                        serviceOps.push({ op: "insert", payload, filters: [] });
+                        return Promise.resolve({ data: row, error: null });
+                      },
+                    };
+                  },
+                };
+              },
+              update(payload: unknown) {
+                const filters: string[] = [];
+                const query = {
+                  eq(column: string, value: string) {
+                    filters.push(`${column}=${value}`);
+                    return query;
+                  },
+                  then(
+                    onFulfilled: (value: { error: null }) => unknown,
+                    onRejected?: (reason: unknown) => unknown,
+                  ) {
+                    serviceOps.push({ op: "update", payload, filters: [...filters] });
+                    return Promise.resolve({ error: null }).then(onFulfilled, onRejected);
+                  },
+                };
+                return query;
+              },
+            };
+          },
+        }) as unknown as SupabaseClient,
+    );
+
+    const job = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    await store.saveJob(caller, {
+      ...job,
+      status: "processing",
+      updatedAt: job.updatedAt,
+    });
+
+    expect(userTables).toEqual([]);
+    expect(serviceOps[0]).toMatchObject({
+      op: "insert",
+      payload: {
+        user_id: "user-a",
+        status: "queued",
+        source_type: "photo",
+        source_path: "users/user-a/note.jpg",
+      },
+    });
+    expect(serviceOps[1]?.op).toBe("update");
+    expect(serviceOps[1]?.filters).toEqual([
+      "id=11111111-1111-4111-8111-111111111111",
+      "user_id=user-a",
+    ]);
   });
 });

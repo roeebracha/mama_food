@@ -6,6 +6,7 @@ describe("isDevLoginEnabled", () => {
   it("is off in a production build even for a local URL", () => {
     expect(isDevLoginEnabled({ dev: false, supabaseUrl: "http://127.0.0.1:54321" })).toBe(false);
     expect(isDevLoginEnabled({ dev: false, supabaseUrl: "http://localhost:54321" })).toBe(false);
+    expect(isDevLoginEnabled({ dev: false, supabaseUrl: "http://192.168.1.20:54321" })).toBe(false);
   });
 
   it("is off in development when the URL is a hosted project", () => {

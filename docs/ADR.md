@@ -188,6 +188,8 @@ flowchart LR
 - There is no Edge Function directory. A proposal to add one is a proposal to put that behavior in `apps/api` instead.
 - The first schema PR includes RLS tests and stores image paths. It does not store signed URLs, and it does not key people by email.
 
+**Update.** Extraction job writes are the other service-role case. `authenticated` cannot insert, update, or delete `extraction_jobs`, so the user JWT cannot do it either. See ADR-019. Recipe and category queries stay on the user JWT.
+
 ---
 
 ## ADR-005 — Sign in with Apple and Google only
@@ -412,7 +414,7 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 
 **Decision.**
 
-- The API checks the bearer token with Supabase Auth, then opens a supabase-js client that sends that same JWT on every query. RLS applies. The service-role key is read in one function, `createServiceRoleDeleter`, and the only call is `auth.admin.deleteUser`. Deleting the auth user cascades the profile and the rows that hang off it.
+- The API checks the bearer token with Supabase Auth, then opens a supabase-js client that sends that same JWT on every query. RLS applies. The service-role key is read in `serviceRoleClient`. It deletes the auth user, which cascades the profile and the rows that hang off it, and it writes `extraction_jobs` (ADR-019). It does not read or write recipes or categories.
 - SQL primary keys are uuids. The API assigns them on write and returns the stored recipe. Prefixed client ids are not written to Postgres.
 - `extraction_jobs.source_path` is one path. Starting a job accepts exactly one image ref. The job stays `queued` until the extraction worker exists.
 - Saving a recipe goes through `public.save_recipe` in one transaction. See ADR-017.
@@ -420,6 +422,8 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 - `EXPO_PUBLIC_API_URL` empty means the phone keeps the in-memory fixtures. Setting it switches `LibraryProvider` to the HTTP client.
 
 **Consequences.** A handler test uses an in-memory store keyed by user id, so it can show that user B does not see user A's rows without a database. The Supabase adapter is the production store. Do not add a second path that queries with the service role for ordinary reads.
+
+**Update.** `startJob` and `saveJob` are the exception added in ADR-019. `getJob` still uses the user JWT. A service-role write always sets or filters `user_id` to the caller `verify` returned.
 
 ---
 
@@ -432,6 +436,10 @@ The profile trigger is integrity: one auth user, one profile, even if the phone 
 **Decision.** The `recipe-images` bucket is private. Every object path is `users/{uid}/...`. Storage RLS allows select, insert, update, and delete only when the second folder equals `(select auth.uid())`. The API mints the path itself and returns a signed upload URL created with the user's JWT. The phone compresses to a JPEG at most 1600 pixels wide before that upload. A signed read URL is also minted by the API, and only when the path belongs to the caller. `recipe_images.path` stores that path.
 
 **Consequences.** The phone must be signed in and `EXPO_PUBLIC_API_URL` must be set for a photo to leave the device. Without those, the add flow keeps a local preview and a `users/local/...` path so the mock extraction still runs. Do not make the bucket public to simplify the image tag.
+
+**Update.** The bucket allows `image/jpeg` only, at most 5 MiB (5242880 bytes). PNG and HEIC are not allowed: the phone converts them to JPEG before the PUT. See ADR-019, including why `20261206100000_recipe_images_bucket.sql` stays sorted before `save_recipe`.
+
+**Numbering.** This record and the recipe-write record were both drafted as ADR-015 on parallel branches. This one stayed 015. The recipe write is ADR-017. Do not renumber either.
 
 ---
 
@@ -447,6 +455,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Consequences.** The phone still does not import the AI SDK. A missing model id or a schema failure is a failed job with a Hebrew error, not a crash of the request that created the job. Photos for the eval are not committed.
 
+**Update.** `waitUntil` from `@vercel/functions` does nothing when there is no Vercel request context: it returns, and it does not hold the promise. `retainBackgroundWork` still calls it for production, then keeps the same promise itself. The local dev server is a long-lived process, so that is what lets a job finish after the 202. `pnpm --filter @mama/api eval` loads `apps/api/.env.local` when the file exists. A blank `EXTRACTION_EVAL_MODELS` still means the default trio.
+
 ---
 
 ## ADR-017 — A recipe write is one database function
@@ -459,6 +469,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Consequences.** A check failure, such as a negative quantity, rolls the whole save back. The previous children stay. Do not add a second write path that updates those tables one request at a time.
 
+**Numbering.** Drafted as ADR-015 in parallel with the photo-bucket record. The merge assigned this one 017. Do not renumber it back to 015.
+
 ---
 
 ## ADR-018 — Local development uses email sign-in
@@ -470,6 +482,40 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 **Decision.** `pnpm dev` starts Dockerized Supabase, resets the database, and runs the API and Expo. The local config allows email and password. Google is not enabled there, and this file does not change the hosted project. `supabase/seed.sql` inserts one local user through `auth.users` and `auth.identities` so the profile triggers run, plus a few Hebrew recipes. The password is documented in the README. It is a local seed, not a hosted secret. The sign-in screen shows "כניסת פיתוח" only when `isDevLoginEnabled` is true: a dev build and a Supabase URL on localhost, loopback, or a private LAN address. A production build, and a dev build pointed at a hosted URL, do not get a working path.
 
 **Consequences.** Do not enable this button for a hosted project URL. Do not commit `.env.local`. Copy the anon and service-role values from `supabase status`.
+
+**Update.** `pnpm dev` keeps Expo in the foreground so `w`, `i`, `a`, and `r` work, and stops the API process group when that process exits. `pnpm dev:phone` is the physical-phone path. It detects a private LAN address — on macOS the hardware ports and `en0`/`en1` before a default route, so a VPN tunnel does not win; elsewhere the source address of the default route, skipping tunnel interfaces — and sets `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_API_URL` on the Expo process only. `.env.local` is not rewritten. The API keeps talking to Supabase at `127.0.0.1` from its own env file, and the dev server binds `0.0.0.0` so the phone can reach it. `isDevLoginEnabled` already treats a private LAN host as local when `dev` is true, so the button shows in phone mode. A production build still passes `dev: false`, including for a LAN URL. A public address stays off.
+
+---
+
+## ADR-019 — Recipe images are small JPEGs, and extraction jobs are server-written
+
+**Status:** Accepted.
+
+**Context.** Testers will upload a photo and start extraction. The `recipe-images` bucket accepted any type up to the project file cap. The phone never uploads that. `extraction_jobs` granted `authenticated` insert, update, and delete on their own rows. The API writes those rows with the user's JWT, and PostgREST accepts the same JWT. A person with the anon key, which ships in the app, could insert a job, mark it `done`, or delete it without going through the worker.
+
+**Decision.**
+
+The `recipe-images` bucket has `file_size_limit = 5242880` (5 MiB) and `allowed_mime_types = {image/jpeg}`.
+
+JPEG only. Not PNG, and not HEIC. `compressForUpload` asks `expo-image-manipulator` for `SaveFormat.JPEG`, 1600 pixels wide, quality 0.7. `putJpeg` sends `content-type: image/jpeg`. A camera roll HEIC and a screenshot PNG are converted on the phone before the PUT. The worker sends those bytes to the gateway as `image/jpeg`. Allowing another type would accept a body the client does not send and the model call does not declare. Storage enforces the cap and the type on upload. The API does not re-check the bytes.
+
+`extraction_jobs` is readable by the owning user and writable only by `service_role`.
+
+- `authenticated` has `select` where `user_id = (select auth.uid())`. Insert, update, and delete are revoked, and there is no policy for them.
+- `anon` has no grant.
+- `service_role` has select, insert, update, and delete, and bypasses RLS. `startJob` and `saveJob` are the only callers. The insert sets `user_id` from the caller `verify` returned, never from the body. The update filters `id` and `user_id`. `getJob` still uses the user JWT, so a read that forgets a filter still hides other people's jobs.
+
+**Also considered.**
+
+- A `security definer` RPC granted to `authenticated`. PostgREST would expose it. The phone and a direct call would both be allowed to write. That does not keep the client role from writing jobs.
+- Leaving writes on the user JWT because the app does not call PostgREST. The anon key is in the binary. ADR-004's backstop is RLS, not the screen.
+- Editing `20261206100000_recipe_images_bucket.sql` to add the limits. A database that already applied that version would not run the edited file again.
+
+**Migration order.** `20261206100000_recipe_images_bucket.sql` sorts before `20261206160000_save_recipe.sql`. The upload branch chose that timestamp while `save_recipe` was still on another branch. The files do not depend on each other: the bucket migration only touches `storage`, and `save_recipe` only touches `public`. The migrations from #16 (`20261206170000_profiles_display_name_only.sql`, `20261206171000_category_delete_no_action.sql`) already sort after `save_recipe`. Renaming `20261206100000` changes the version stored in `supabase_migrations.schema_migrations`. A database that has applied the old name would treat the new name as unapplied and run the bucket SQL again. Leave the filename.
+
+**Numbering.** #13 and the `save_recipe` branch each appended a record called ADR-015. The merge kept the photo bucket as ADR-015 and numbered the recipe write ADR-017. That stands. Do not renumber them.
+
+**Consequences.** A user-JWT insert or update of `extraction_jobs` fails with `42501`. Do not switch recipe or category queries to the service role to match the job writer. Do not widen `allowed_mime_types` unless the phone starts uploading that type and the worker declares it. The 5 MiB cap is the bucket's, under the project cap in `supabase/config.jsonc`.
 
 ---
 
@@ -490,8 +536,9 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 | 011 | Cook mode is deferred; the large-type design is parked on #6 |
 | 012 | Google sign-in only for now; nonce checks are required; the auth port can add Apple before a public iOS release |
 | 013 | Profile row from an auth trigger; users may update only display_name; starter categories from the API |
-| 014 | The API queries Postgres with the user JWT; the service role only deletes the auth user |
+| 014 | The API queries Postgres with the user JWT; the service role deletes the auth user and writes extraction jobs |
 | 015 | Recipe photos are a private bucket at `users/{uid}/...`; the API mints signed URLs |
 | 016 | Extraction is a server job through AI Gateway; the draft must pass the shared zod schema |
 | 017 | Recipe writes go through `save_recipe` in one transaction |
-| 018 | Local development uses email sign-in; the dev button only appears for a local URL |
+| 018 | Local development uses email sign-in; the dev button only appears for a local or private LAN URL in a dev build; phone mode does not edit `.env.local` |
+| 019 | Recipe images are JPEG up to 5 MiB; extraction jobs are written only by the service role |

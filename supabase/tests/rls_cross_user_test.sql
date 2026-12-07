@@ -1,7 +1,8 @@
 -- Cross-user writes that rls_own_rows_test.sql does not already assert.
--- Reads (including extraction_jobs) stay in that file. This file does not
--- update or delete extraction_jobs: another change is hardening that table,
--- and a write assertion here would fight it. B's read of A's job is already
+-- extraction_jobs inserts and updates are service-role only. An authenticated
+-- user can select their own rows and cannot write. Those grants are asserted
+-- in extraction_jobs_server_write_test.sql and rls_own_rows_test.sql. This
+-- file only checks that anon cannot read the table. B's read of A's job is
 -- `B cannot read A extraction jobs` in rls_own_rows_test.sql.
 
 begin;
@@ -347,7 +348,7 @@ select is(
 );
 
 -- The anon key is in the phone binary. These tables grant nothing to anon.
--- extraction_jobs is read-only here: no insert, update, or delete.
+-- extraction_jobs writes are service-role only and are not asserted in this file.
 
 reset role;
 set local role anon;
