@@ -150,6 +150,11 @@ stop_group "$leader"
 if kill -0 -- "$leader" 2>/dev/null; then
   fail "group leader still alive"
 fi
+# TERM is async. Give the child a moment before calling the group leak.
+for _ in {1..25}; do
+  kill -0 -- "$child" 2>/dev/null || break
+  sleep 0.1
+done
 if kill -0 -- "$child" 2>/dev/null; then
   kill -KILL -- "$child" 2>/dev/null || true
   fail "child survived stop_group"
