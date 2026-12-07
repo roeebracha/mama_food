@@ -37,6 +37,9 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Dev script
+        run: bash scripts/dev-lib.test.sh
+
   db:
     name: pgtap
     runs-on: ubuntu-latest
