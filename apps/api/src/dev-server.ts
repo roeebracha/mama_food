@@ -8,5 +8,5 @@ const port = Number(process.env.PORT ?? 3001);
 const hostname = process.env.HOST ?? "0.0.0.0";
 
 serve({ fetch: createProductionApp().fetch, hostname, port }, (info) => {
-  console.log(`api listening on ${info.address}:${info.port}`);
+  console.log(`api http://${info.address}:${info.port}`);
 });

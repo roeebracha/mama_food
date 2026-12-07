@@ -2,6 +2,8 @@
  * Ids checked against the AI Gateway catalog when the eval script was written.
  * `extract:one` may use the first of these only when EXTRACTION_MODEL is empty.
  * The HTTP request path does not. Do not add an id here without an eval.
+ * An empty EXTRACTION_EVAL_MODELS means this list. Copying .env.local.example
+ * leaves that variable blank on purpose.
  */
 export const EVAL_DEFAULT_MODELS = [
   "google/gemini-3.5-flash",

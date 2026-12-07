@@ -461,6 +461,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Update.** The prompt keeps the recipe's original language. It does not ask the model to translate into Hebrew. It asks for an ingredient list, quantities as numbers (חצי is 0.5, רבע is 0.25, a written fraction such as 1/2 is 0.5), singular units (גרם, קילוגרם, מיליליטר, ליטר, כפית, כף, כוס, יחידה), and ordered steps. `normalizeModelOutput` applies that mapping before `recipeDraftSchema`. A draft still fails closed when the shape is wrong. Unknown units are kept. Qualitative words such as קמצוץ become a note with a null quantity. `pnpm --filter @mama/api extract:one -- <photo>` calls the gateway for one local image. It reads `EXTRACTION_MODEL`, and only when that is empty it uses the first id in the eval default list. The request path still has no default. Synthetic Hebrew cards live in `apps/api/src/eval/fixtures`. Real eval photos stay gitignored.
 
+**Update.** `waitUntil` from `@vercel/functions` does nothing when there is no Vercel request context: it returns, and it does not hold the promise. `retainBackgroundWork` still calls it for production, then keeps the same promise itself. There is one of these functions. The local dev server is a long-lived process, so that is what lets a job finish after the 202. The scheduled run still marks the job `processing` before the download. `pnpm --filter @mama/api eval` loads `apps/api/.env.local` when the file exists. A blank `EXTRACTION_EVAL_MODELS` still means the default trio.
+
 ---
 
 ## ADR-017 — A recipe write is one database function
@@ -487,7 +489,7 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Consequences.** Do not enable this button for a hosted project URL. Do not commit `.env.local`. Copy the anon and service-role values from `supabase status`.
 
-**Update.** The local API listens on `0.0.0.0` so a phone on the same network can open it. `HOST` overrides that. Production is the Vercel function, not `dev-server.ts`. `waitUntil` does not hold the worker promise when there is no Vercel request context, so `retainBackgroundWork` keeps that promise alive on the local server. Signed upload and read URLs are minted from `SUPABASE_URL`. On a phone, `127.0.0.1` is the phone, so a URL minted from loopback cannot receive the JPEG. `SUPABASE_PUBLIC_URL`, when set, replaces only the protocol and host of those signed URLs. Set it to the origin the phone uses for Supabase, for example `http://192.168.1.20:54321`. Leave it empty when `SUPABASE_URL` is already that origin, including a hosted project. The API process keeps talking to Supabase on loopback.
+**Update.** `pnpm dev` keeps Expo in the foreground so `w`, `i`, `a`, and `r` work, and stops the API process group when that process exits. `pnpm dev:phone` is the physical-phone path. It detects a private LAN address — on macOS the hardware ports and `en0`/`en1` before a default route, so a VPN tunnel does not win; elsewhere the source address of the default route, skipping tunnel interfaces — and sets `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_API_URL` on the Expo process only. `.env.local` is not rewritten. The API keeps talking to Supabase at `127.0.0.1` from its own env file, and the dev server binds `0.0.0.0` so the phone can reach it. That same run sets `SUPABASE_PUBLIC_URL` on the API process only, to the same origin as `EXPO_PUBLIC_SUPABASE_URL`. `publicStorageUrl` rewrites the host of signed upload and read URLs so the phone does not PUT to loopback. A hosted project and `pnpm dev` leave `SUPABASE_PUBLIC_URL` empty unless the file sets it. `isDevLoginEnabled` already treats a private LAN host as local when `dev` is true, so the button shows in phone mode. A production build still passes `dev: false`, including for a LAN URL. A public address stays off.
 
 ---
 
@@ -577,6 +579,6 @@ The count uses index `extraction_jobs_user_created_idx` on `(user_id, created_at
 | 015 | Recipe photos are a private bucket at `users/{uid}/...`; the API mints signed URLs |
 | 016 | Extraction is a server job through AI Gateway; the draft must pass the shared zod schema |
 | 017 | Recipe writes go through `save_recipe` in one transaction |
-| 018 | Local development uses email sign-in; the dev button only appears for a local URL |
+| 018 | Local development uses email sign-in; the dev button only appears for a local or private LAN URL in a dev build; phone mode does not edit `.env.local` |
 | 019 | Recipe images are JPEG up to 5 MiB; extraction jobs are written only by the service role |
 | 020 | Stuck processing jobs fail on read; model errors stay generic Hebrew; 10 jobs per hour per user |

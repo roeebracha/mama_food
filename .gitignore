@@ -17,6 +17,13 @@ android/
 .env.*
 !.env.example
 !**/.env.local.example
+/.supabase/
+*.pem
+id_rsa*
+*service-account*.json
+
+# Local API log from pnpm dev. Not a secret, and not for the repo.
+.dev/
 
 .DS_Store
 .turbo/

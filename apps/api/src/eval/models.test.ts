@@ -10,8 +10,11 @@ describe("eval model list", () => {
     expect(evalModelList("  ,  ")).toEqual([...EVAL_DEFAULT_MODELS]);
   });
 
-  it("splits a comma list and drops blanks", () => {
-    expect(evalModelList(" openai/gpt-4.1 , ")).toEqual(["openai/gpt-4.1"]);
+  it("uses the configured list when it has a model", () => {
+    expect(evalModelList("google/gemini-3.5-flash, openai/gpt-4.1")).toEqual([
+      "google/gemini-3.5-flash",
+      "openai/gpt-4.1",
+    ]);
   });
 });
 
