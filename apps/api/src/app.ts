@@ -10,7 +10,10 @@ import {
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { extractionRateLimitFromEnv, type ExtractionRateLimit } from "./extraction/limits";
+import { RATE_LIMIT_MESSAGE } from "./extraction/messages";
 import type { Caller, LibraryStore } from "./store";
+import { pathBelongsToUser } from "./uploads";
 
 type Env = { Variables: { caller: Caller } };
 
@@ -45,8 +48,14 @@ export function assignServerIds(recipe: Recipe, existing: Recipe | null): Recipe
 export function createApp(
   store: LibraryStore,
   verify: (header: string | undefined) => Promise<Caller | null>,
-  options?: { schedule?: (caller: Caller, job: ExtractionJob) => void },
+  options?: {
+    schedule?: (caller: Caller, job: ExtractionJob) => void;
+    rateLimit?: ExtractionRateLimit;
+    now?: () => Date;
+  },
 ) {
+  const rateLimit = options?.rateLimit ?? extractionRateLimitFromEnv();
+  const now = options?.now ?? (() => new Date());
   const app = new Hono<Env>();
 
   app.use("*", async (c, next) => {
@@ -165,12 +174,21 @@ export function createApp(
     if (!image) {
       return c.json({ error: "invalid-job" }, 400);
     }
-    const job = await store.startJob(c.get("caller"), {
+    const caller = c.get("caller");
+    if (!pathBelongsToUser(caller.userId, image.path)) {
+      return c.json({ error: "invalid-job" }, 400);
+    }
+    const since = new Date(now().getTime() - rateLimit.windowMs).toISOString();
+    const recent = await store.countRecentJobs(caller, since);
+    if (recent >= rateLimit.max) {
+      return c.json({ error: RATE_LIMIT_MESSAGE }, 429);
+    }
+    const job = await store.startJob(caller, {
       sourceType: parsed.data.sourceType,
       imageId: image.id,
       path: image.path,
     });
-    options?.schedule?.(c.get("caller"), job);
+    options?.schedule?.(caller, job);
     return c.json({ job }, 202);
   });
 
