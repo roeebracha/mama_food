@@ -1,6 +1,7 @@
 import { useLibrary } from "@/components/library-provider";
 import { RecipeCard } from "@/components/recipe-card";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { filterRecipes, type RecipeLayout } from "@/lib/filter-recipes";
@@ -54,7 +55,7 @@ export default function RecipesScreen() {
           ))}
         </ScrollView>
         <View className="flex-row items-center justify-between">
-          <Text className="text-muted-foreground text-sm">
+          <Text className="text-muted-foreground text-caption">
             {results.length === 1 ? "מתכון אחד" : `${results.length} מתכונים`}
           </Text>
           <View className="flex-row gap-1">
@@ -80,8 +81,8 @@ export default function RecipesScreen() {
         </View>
       ) : results.length === 0 ? (
         <View className="flex-1 items-center justify-center gap-3 px-8">
-          <SearchX color="#8A7568" size={40} />
-          <Text className="text-center" variant="h4">
+          <Icon as={SearchX} className="text-muted-foreground" size={40} />
+          <Text className="text-center" variant="title2">
             {filtering ? "לא מצאנו מתכון כזה" : "עדיין אין מתכונים"}
           </Text>
           <Text className="text-muted-foreground text-center">
@@ -160,7 +161,7 @@ function CategoryChip({
       }
       onPress={onPress}
     >
-      <Text className={selected ? "text-primary-foreground font-heebo-medium" : "font-heebo-medium"}>
+      <Text className={selected ? "text-primary-foreground font-sans-medium" : "font-sans-medium"}>
         {label}
       </Text>
     </Pressable>
@@ -171,7 +172,7 @@ function LayoutButton({
   label,
   selected,
   onPress,
-  icon: Icon,
+  icon,
 }: {
   label: string;
   selected: boolean;
@@ -188,8 +189,8 @@ function LayoutButton({
       }
       onPress={onPress}
     >
-      <Icon color={selected ? "#6E4B3A" : "#8A7568"} size={16} />
-      <Text className="text-sm">{label}</Text>
+      <Icon as={icon} className={selected ? "text-foreground" : "text-muted-foreground"} size={18} />
+      <Text className="text-caption">{label}</Text>
     </Pressable>
   );
 }

@@ -4,29 +4,23 @@ import { Slot } from '@rn-primitives/slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Platform, View } from 'react-native';
 
+// Read-only labels (ADR-023). Category badges pass their cat-* classes through `className`.
 const badgeVariants = cva(
   cn(
-    'border-border group shrink-0 flex-row items-center justify-center gap-1 overflow-hidden rounded-full border px-3 py-1',
+    'group min-h-7 shrink-0 flex-row items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-3',
     Platform.select({
-      web: 'focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive w-fit whitespace-nowrap transition-[color,box-shadow] focus-visible:ring-[3px] [&>svg]:pointer-events-none [&>svg]:size-3',
+      web: 'w-fit whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-4',
     })
   ),
   {
     variants: {
       variant: {
-        default: cn(
-          'bg-primary border-transparent',
-          Platform.select({ web: '[a&]:hover:bg-primary/90' })
-        ),
-        secondary: cn(
-          'bg-secondary border-transparent',
-          Platform.select({ web: '[a&]:hover:bg-secondary/90' })
-        ),
-        destructive: cn(
-          'bg-destructive border-transparent',
-          Platform.select({ web: '[a&]:hover:bg-destructive/90' })
-        ),
-        outline: Platform.select({ web: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground' }),
+        default: 'bg-muted',
+        secondary: 'bg-muted',
+        outline: 'border-border border-[1.5px] bg-transparent',
+        success: 'bg-success-soft',
+        brand: 'bg-brand-soft',
+        destructive: 'bg-danger-soft',
       },
     },
     defaultVariants: {
@@ -35,13 +29,15 @@ const badgeVariants = cva(
   }
 );
 
-const badgeTextVariants = cva('font-heebo-medium text-sm', {
+const badgeTextVariants = cva('font-sans-medium text-label-sm', {
   variants: {
     variant: {
-      default: 'text-primary-foreground',
-      secondary: 'text-secondary-foreground',
-      destructive: 'text-white',
-      outline: 'text-foreground',
+      default: 'text-muted-foreground',
+      secondary: 'text-muted-foreground',
+      outline: 'text-muted-foreground',
+      success: 'text-success',
+      brand: 'text-brand-ink',
+      destructive: 'text-danger',
     },
   },
   defaultVariants: {

@@ -51,21 +51,21 @@ export default function RecipeScreen() {
       <ScrollView className="bg-background flex-1" contentContainerClassName="gap-5 px-4 pb-10 pt-4">
         {original ? <RecipePhoto localUri={preview} path={original.path} /> : null}
         <View className="gap-1">
-          <Text className="font-heebo-bold text-2xl">{recipe.title}</Text>
+          <Text className="font-sans-bold text-2xl">{recipe.title}</Text>
           {summary ? <Text className="text-muted-foreground">{summary}</Text> : null}
-          <Text className="text-muted-foreground text-sm">
+          <Text className="text-muted-foreground text-caption">
             {[sourceLabel(recipe.sourceType), ...names].join(" · ")}
           </Text>
           {recipe.notes ? <Text>{recipe.notes}</Text> : null}
         </View>
         <View className="gap-2">
-          <Text className="font-heebo-bold">מצרכים</Text>
+          <Text className="font-sans-bold">מצרכים</Text>
           {recipe.ingredients.map((ingredient) => (
             <Text key={ingredient.id}>{formatIngredient(ingredient)}</Text>
           ))}
         </View>
         <View className="gap-2">
-          <Text className="font-heebo-bold">אופן ההכנה</Text>
+          <Text className="font-sans-bold">אופן ההכנה</Text>
           {steps.map((step) => (
             <Text key={step.id}>
               {step.order}. {step.text}

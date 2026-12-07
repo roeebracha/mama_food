@@ -63,9 +63,12 @@ importers:
 
   apps/mobile:
     dependencies:
-      '@expo-google-fonts/heebo':
-        specifier: ^0.4.2
-        version: 0.4.2
+      '@expo-google-fonts/ibm-plex-sans-hebrew':
+        specifier: ^0.4.1
+        version: 0.4.1
+      '@expo-google-fonts/playpen-sans-hebrew':
+        specifier: ^0.4.1
+        version: 0.4.1
       '@mama/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -812,8 +815,11 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@expo-google-fonts/heebo@0.4.2':
-    resolution: {integrity: sha512-mNSjLv9kikSexvdNteFElzeYEOrOPXHQctAJOGEfnUZPU9PgiEaSMcKM6K50Geahy2Aiq/xlbMD0OwhGRhSBiQ==}
+  '@expo-google-fonts/ibm-plex-sans-hebrew@0.4.1':
+    resolution: {integrity: sha512-rJakbuNwPaI5W2Y6vJ3JXXrhAOJiO53sgOgM8GsEsfW92A7PYayFidfWE5zRX2PdaDOt7tL5XnKH5nnnrH7kUw==}
+
+  '@expo-google-fonts/playpen-sans-hebrew@0.4.1':
+    resolution: {integrity: sha512-QKXIEYZvgU8T8rXItdkoQKrip13hjzDVKKZiot3WsC7OIk90jLR6E9gCu0Xc3kGAQfzfAY8zvZmuJIPlsj3qsg==}
 
   '@expo/cli@58.1.23':
     resolution: {integrity: sha512-MasERAE2h9raacYvTJHwmNA6lyH9b+EXdhrHHpVpqbJnciT0AxnO38Y+DeiRvHA6McchFTcdm+4IkBJW0jTQMA==}
@@ -4790,7 +4796,9 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@expo-google-fonts/heebo@0.4.2': {}
+  '@expo-google-fonts/ibm-plex-sans-hebrew@0.4.1': {}
+
+  '@expo-google-fonts/playpen-sans-hebrew@0.4.1': {}
 
   '@expo/cli@58.1.23(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.18)(expo-constants@58.0.16)(expo-font@58.0.12(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(expo-router@58.0.34)(expo@58.1.1)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1(@babel/core@7.29.17))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)':
     dependencies:

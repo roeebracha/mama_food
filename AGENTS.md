@@ -61,6 +61,7 @@ Do not run `supabase db push`, `supabase link`, or any command that targets the 
 
 - RTL is mandatory. Force it (`I18nManager`) and set `dir="rtl"` and `lang="he"` on web. Do not switch to LTR because the device language is English.
 - Use the react-native-reusables components in `apps/mobile/components/ui` and NativeWind theme tokens. Do not add a second component library.
+- Colors, type sizes and radii are tokens (ADR-023): `lib/design-tokens.ts`, mirrored in `global.css` and `tailwind.config.js`. No hex values in screens. Playpen (`font-display*`) is for headlines of 24px and up; everything a cook must read precisely is IBM Plex Sans Hebrew.
 - Touch targets stay large enough for a thumb. Default body text stays at least the size set on the shared `Text` component. The audience is 30–65, reading Hebrew on a phone, often in a kitchen.
 
 ## Code

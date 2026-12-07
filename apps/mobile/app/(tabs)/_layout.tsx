@@ -1,4 +1,5 @@
 import { ThemeToggle } from "@/components/theme-toggle";
+import { fonts } from "@/lib/design-tokens";
 import { Tabs } from "expo-router";
 import { BookOpen, Tags } from "lucide-react-native";
 
@@ -6,8 +7,8 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerTitleStyle: { fontFamily: "Heebo_700Bold", fontSize: 20 },
-        tabBarLabelStyle: { fontFamily: "Heebo_500Medium", fontSize: 13 },
+        headerTitleStyle: { fontFamily: fonts.sansSemibold, fontSize: 20 },
+        tabBarLabelStyle: { fontFamily: fonts.sansMedium, fontSize: 15 },
         headerRight: () => <ThemeToggle />,
       }}
     >

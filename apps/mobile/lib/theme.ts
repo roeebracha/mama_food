@@ -1,51 +1,21 @@
 import { DarkTheme, DefaultTheme, type Theme } from "expo-router";
 
+import { colors, semanticAliases, type ColorScheme } from "./design-tokens";
+
+type SemanticName = keyof typeof semanticAliases;
+
+function semantic(scheme: ColorScheme): Record<SemanticName, string> {
+  const entries = Object.entries(semanticAliases).map(([alias, token]) => [alias, colors[scheme][token]]);
+  return Object.fromEntries(entries) as Record<SemanticName, string>;
+}
+
+/** The reusables names as hex, for places that cannot read CSS variables (React Navigation, icon `color`). */
 export const THEME = {
-  light: {
-    background: "hsl(36 42% 97%)",
-    foreground: "hsl(18 24% 16%)",
-    card: "hsl(0 0% 100%)",
-    cardForeground: "hsl(18 24% 16%)",
-    popover: "hsl(0 0% 100%)",
-    popoverForeground: "hsl(18 24% 16%)",
-    primary: "hsl(12 58% 42%)",
-    primaryForeground: "hsl(36 42% 98%)",
-    secondary: "hsl(36 32% 92%)",
-    secondaryForeground: "hsl(18 24% 18%)",
-    muted: "hsl(36 24% 93%)",
-    mutedForeground: "hsl(18 10% 36%)",
-    accent: "hsl(86 24% 90%)",
-    accentForeground: "hsl(140 18% 18%)",
-    destructive: "hsl(0 72% 46%)",
-    border: "hsl(30 16% 86%)",
-    input: "hsl(30 16% 86%)",
-    ring: "hsl(12 58% 42%)",
-    radius: "0.9rem",
-  },
-  dark: {
-    background: "hsl(20 14% 8%)",
-    foreground: "hsl(36 33% 96%)",
-    card: "hsl(20 12% 12%)",
-    cardForeground: "hsl(36 33% 96%)",
-    popover: "hsl(20 12% 12%)",
-    popoverForeground: "hsl(36 33% 96%)",
-    primary: "hsl(14 62% 64%)",
-    primaryForeground: "hsl(20 14% 10%)",
-    secondary: "hsl(20 10% 18%)",
-    secondaryForeground: "hsl(36 33% 96%)",
-    muted: "hsl(20 10% 18%)",
-    mutedForeground: "hsl(30 12% 72%)",
-    accent: "hsl(150 12% 18%)",
-    accentForeground: "hsl(36 33% 96%)",
-    destructive: "hsl(0 62% 50%)",
-    border: "hsl(20 10% 22%)",
-    input: "hsl(20 10% 22%)",
-    ring: "hsl(14 62% 64%)",
-    radius: "0.9rem",
-  },
+  light: semantic("light"),
+  dark: semantic("dark"),
 } as const;
 
-export const NAV_THEME: Record<"light" | "dark", Theme> = {
+export const NAV_THEME: Record<ColorScheme, Theme> = {
   light: {
     ...DefaultTheme,
     colors: {
