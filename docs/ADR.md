@@ -457,7 +457,7 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Consequences.** The phone still does not import the AI SDK. A missing model id or a schema failure is a failed job with a Hebrew error, not a crash of the request that created the job. Photos for the eval are not committed.
 
-**Update.** `waitUntil` from `@vercel/functions` does nothing when there is no Vercel request context: it returns, and it does not hold the promise. `retainBackgroundWork` still calls it for production, then keeps the same promise itself. The local dev server is a long-lived process, so that is what lets a job finish after the 202. `pnpm --filter @mama/api eval` loads `apps/api/.env.local` when the file exists. A blank `EXTRACTION_EVAL_MODELS` still means the default trio.
+**Update.** `waitUntil` from `@vercel/functions` does nothing when there is no Vercel request context: it returns, and it does not hold the promise. `retainBackgroundWork` still calls it for production, then keeps the same promise itself. The local dev server is a long-lived process, so that is what lets a job finish after the 202. `pnpm --filter @mama/api eval` loads `apps/api/.env.local` when the file exists. A blank `EXTRACTION_EVAL_MODELS` still means the default trio. Each successful extraction is also written as a draft to `eval/output/<photo>.<model>.json`, which is gitignored, so a person can compare it with the photo. The score only covers title, ingredient names, and step count.
 
 **Update.** The Hebrew sentence the cook sees is generic. The gateway message, the schema error, and a missing `EXTRACTION_MODEL` are logged on the server. A stuck `processing` job, a download that is not a missing object, and the per-user cap are ADR-020.
 

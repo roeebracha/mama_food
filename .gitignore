@@ -38,3 +38,4 @@ apps/api/eval/photos/*
 !apps/api/eval/photos/.gitkeep
 apps/api/eval/expected/*
 !apps/api/eval/expected/.gitkeep
+apps/api/eval/output/
