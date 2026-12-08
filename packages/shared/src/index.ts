@@ -22,3 +22,13 @@ export {
   type SourceType,
   type Step,
 } from "./recipe";
+export {
+  savedRecipeMatchSchema,
+  searchRequestSchema,
+  searchResultSchema,
+  webRecipeSchema,
+  type SavedRecipeMatch,
+  type SearchRequest,
+  type SearchResult,
+  type WebRecipe,
+} from "./search";

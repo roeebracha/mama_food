@@ -3,15 +3,18 @@ import {
   extractableSourceTypeSchema,
   imageRefSchema,
   recipeSchema,
+  searchRequestSchema,
   starterCategories,
   type ExtractionJob,
   type Recipe,
+  type SearchResult,
 } from "@mama/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { extractionRateLimitFromEnv, type ExtractionRateLimit } from "./extraction/limits";
 import { RATE_LIMIT_MESSAGE } from "./extraction/messages";
+import { SEARCH_FAILED_MESSAGE } from "./search/messages";
 import type { Caller, LibraryStore } from "./store";
 import { pathBelongsToUser } from "./uploads";
 
@@ -52,6 +55,9 @@ export function createApp(
     schedule?: (caller: Caller, job: ExtractionJob) => void;
     rateLimit?: ExtractionRateLimit;
     now?: () => Date;
+    /** Absent when no search model is configured. The route then answers 503. */
+    search?: (caller: Caller, query: string) => Promise<SearchResult>;
+    logError?: (message: string, error: unknown) => void;
   },
 ) {
   const rateLimit = options?.rateLimit ?? extractionRateLimitFromEnv();
@@ -198,6 +204,24 @@ export function createApp(
       return c.json({ error: "not-found" }, 404);
     }
     return c.json({ job });
+  });
+
+  app.post("/v1/search", async (c) => {
+    const parsed = searchRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "invalid-query" }, 400);
+    }
+    const search = options?.search;
+    if (!search) {
+      return c.json({ error: "search-unavailable" }, 503);
+    }
+    try {
+      return c.json({ result: await search(c.get("caller"), parsed.data.query) });
+    } catch (error) {
+      // The provider error stays in the log. The cook sees one Hebrew sentence.
+      (options?.logError ?? console.error)("search agent failed", error);
+      return c.json({ error: SEARCH_FAILED_MESSAGE }, 502);
+    }
   });
 
   app.post("/v1/uploads", async (c) => {
