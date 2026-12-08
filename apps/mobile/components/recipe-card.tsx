@@ -1,6 +1,7 @@
 import { sourceLabel, timeSummary } from "@/lib/recipe-labels";
 import { Badge } from "@/components/ui/badge";
 import { Text } from "@/components/ui/text";
+import { categoryStyle } from "@/lib/category-style";
 import { categoryColor, type CategoryColor } from "@/lib/design-tokens";
 import { cn } from "@/lib/utils";
 import type { Category, Recipe } from "@mama/shared";
@@ -32,7 +33,8 @@ export function RecipeCard({ recipe, categories, layout, previewUri }: RecipeCar
   });
   const summary = timeSummary(recipe);
   const isGrid = layout === "grid";
-  const markColor = CATEGORY_CLASSES[categoryColor(labels[0]?.id ?? recipe.id)];
+  const first = labels[0];
+  const markColor = CATEGORY_CLASSES[first ? categoryStyle(first).color : categoryColor(recipe.id)];
   const letter = [...recipe.title.trim()][0] ?? "";
 
   return (
@@ -79,7 +81,7 @@ export function RecipeCard({ recipe, categories, layout, previewUri }: RecipeCar
             ) : null}
             <View className="mt-1 flex-row flex-wrap gap-2">
               {labels.slice(0, 2).map(({ id, name }) => {
-                const color = CATEGORY_CLASSES[categoryColor(id)];
+                const color = CATEGORY_CLASSES[categoryStyle({ id, name }).color];
                 return (
                   <Badge className={color.soft} key={id}>
                     <Text className={color.ink}>{name}</Text>
