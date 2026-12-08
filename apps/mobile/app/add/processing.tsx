@@ -1,5 +1,5 @@
-import { Mama } from "@/components/mama";
 import { useMamaScene } from "@/components/mama-provider";
+import { MamaSlot } from "@/components/mama-slot";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { extractionService } from "@/lib/extraction/service";
@@ -56,7 +56,7 @@ export default function ProcessingScreen() {
     <>
       <Stack.Screen options={{ title: "מפענחים" }} />
       <View className="bg-background flex-1 items-center justify-center gap-4 px-8">
-        <Mama pose={status === "failed" ? "confused" : "read"} size={180} />
+        <MamaSlot pose={status === "failed" ? "confused" : "read"} size={180} />
         <Text className="text-center" variant="title2">
           {statusCopy[status]}
         </Text>
