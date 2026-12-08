@@ -6,7 +6,15 @@ import { z } from "zod";
 
 import { createMemoryStore } from "../memory-store";
 import type { Caller } from "../store";
-import { collectCards, runSearchAgent, type SearchRunRecord } from "./agent";
+import {
+  collectCards,
+  completeSentences,
+  MAX_SNIPPET_CHARS,
+  runSearchAgent,
+  SEARCH_AGENT_MAX_OUTPUT_TOKENS,
+  shortSnippet,
+  type SearchRunRecord,
+} from "./agent";
 
 const cookA: Caller = { userId: "user-a", jwt: "token-a" };
 const cookB: Caller = { userId: "user-b", jwt: "token-b" };
@@ -148,5 +156,53 @@ describe("collectCards", () => {
       { toolName: "searchWebRecipes", output: { error: "rate_limit", message: "slow down" } },
     ]);
     expect(cards).toEqual({ savedRecipes: [match], webRecipes: [] });
+  });
+});
+
+describe("answers the cook can read", () => {
+  it("gives each model call room to think before it answers, and asks for the plural", async () => {
+    const model = scriptedModel();
+    await runSearchAgent(createMemoryStore(), cookA, "יש לי ביצים", {
+      modelId: "google/gemini-3.5-flash",
+      model,
+      webSearch: fakeWebSearch(),
+      log: () => {},
+    });
+    const call = model.doGenerateCalls[0];
+    expect(call?.maxOutputTokens).toBe(SEARCH_AGENT_MAX_OUTPUT_TOKENS);
+    expect(JSON.stringify(call?.prompt)).toContain("תוכלו");
+  });
+
+  it("drops a sentence the token cap cut off", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: {
+        content: [{ type: "text", text: "מה דעתכם על עוגת תותים? אפשר גם עוגת תפוחים וקינמ" }],
+        finishReason: { unified: "length", raw: undefined },
+        usage,
+        warnings: [],
+      },
+    });
+    const result = await runSearchAgent(createMemoryStore(), cookA, "עוגה לשבת", {
+      modelId: "google/gemini-3.5-flash",
+      model,
+      webSearch: fakeWebSearch(),
+      log: () => {},
+    });
+    expect(result.answer).toBe("מה דעתכם על עוגת תותים?");
+  });
+
+  it("keeps a finished answer whole, and returns nothing when no sentence finished", () => {
+    expect(completeSentences(" נסו שקשוקה. בתיאבון ", false)).toBe("נסו שקשוקה. בתיאבון");
+    expect(completeSentences("עוגת תפוחים וקינמ", true)).toBe("");
+  });
+
+  it("cuts a web snippet to one short line at a word", () => {
+    const page = `מתכון\nלעוגה ${"חמאתית ורכה עם תותים ".repeat(30)}`;
+    const snippet = shortSnippet(page);
+    expect(snippet.length).toBeLessThanOrEqual(MAX_SNIPPET_CHARS);
+    expect(snippet).not.toContain("\n");
+    expect(snippet.endsWith("…")).toBe(true);
+    expect(snippet.slice(0, -1).endsWith(" ")).toBe(false);
+    expect(shortSnippet("  קצר  ")).toBe("קצר");
   });
 });
