@@ -1,0 +1,1 @@
+Mama's poses. `mama-<pose>.json` is the Lottie animation the app plays (512×512, 30fps, transparent); `previews/mama-<pose>.webp` is an animated preview of the same pose (320×320, 15fps) for places that can't run Lottie. The app plays them with `apps/mobile/components/mama.tsx`. See the Pose library in the README for when to use each one.

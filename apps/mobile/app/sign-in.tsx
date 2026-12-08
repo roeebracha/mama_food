@@ -1,5 +1,6 @@
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
+import { Wash } from "@/components/wash";
 import { Text } from "@/components/ui/text";
 import { supabasePublicConfig } from "@/lib/auth/client";
 import { isDevLoginEnabled } from "@/lib/auth/dev-login";
@@ -11,11 +12,18 @@ import {
   reportSignInFailure,
   SESSION_EXPIRED_MESSAGE,
 } from "@/lib/auth/sign-in-failure";
+import lockupDark from "@/assets/images/mama-logo-login-dark.png";
+import lockupLight from "@/assets/images/mama-logo-login.png";
+import { useColorScheme } from "nativewind";
 import { useState } from "react";
-import { Platform, View } from "react-native";
+import { Image, Platform, ScrollView, View } from "react-native";
+
+// The login lockup is 560×640; at 220pt wide it is 251pt tall (design/README.md: 200–260pt).
+const LOCKUP_SIZE = { width: 220, height: 251 } as const;
 
 export default function SignInScreen() {
   const { status, signIn, signInDev } = useAuth();
+  const { colorScheme } = useColorScheme();
   const [error, setError] = useState<string | null>(() =>
     peekSignedOutReason() === "expired" ? SESSION_EXPIRED_MESSAGE : null,
   );
@@ -35,60 +43,81 @@ export default function SignInScreen() {
   });
 
   return (
-    <View className="bg-background flex-1 items-center justify-center gap-4 px-8">
-      <Text className="font-display text-title-1">מאמא</Text>
-      <Text className="text-muted-foreground text-center">
-        מתכונים במקום אחד. ההתחברות כרגע עם גוגל.
-      </Text>
-      {ready ? (
-        <Button
-          disabled={busy}
-          onPress={() => {
-            beginAttempt();
-            void signIn()
-              .catch((error: unknown) => {
-                const message = reportSignInFailure(error, "google");
-                if (message) {
-                  setError(message);
-                }
-              })
-              .finally(() => setBusy(false));
-          }}
-          size="lg"
-        >
-          <Text>התחברות עם גוגל</Text>
-        </Button>
-      ) : null}
-      {devLogin ? (
-        <Button
-          disabled={busy}
-          onPress={() => {
-            beginAttempt();
-            void signInDev()
-              .catch((error: unknown) => {
-                const message = reportSignInFailure(error, "dev");
-                if (message) {
-                  setError(message);
-                }
-              })
-              .finally(() => setBusy(false));
-          }}
-          size="lg"
-          variant="secondary"
-        >
-          <Text>כניסת פיתוח</Text>
-        </Button>
-      ) : null}
-      {!ready && !devLogin ? (
-        <Text className="text-center">
-          {missingSignInConfigMessage({
-            supabase: supabaseReady,
-            google: googleReady,
-            platform: Platform.OS,
-          })}
-        </Text>
-      ) : null}
-      {error ? <Text className="text-destructive text-center">{error}</Text> : null}
+    <View className="bg-background flex-1">
+      <Wash />
+      <ScrollView contentContainerClassName="flex-grow gap-8 px-5 pb-10 pt-16">
+        <View className="items-center gap-6">
+          <Image
+            accessibilityLabel="מאמא"
+            accessibilityRole="image"
+            resizeMode="contain"
+            source={colorScheme === "dark" ? lockupDark : lockupLight}
+            style={LOCKUP_SIZE}
+          />
+          <View className="gap-3">
+            <Text className="text-center" variant="display">
+              כל המתכונים של <Text className="text-brand" variant="display">הבית</Text>, במקום אחד
+            </Text>
+            <Text className="text-muted-foreground text-center">
+              מצלמים פתק או צילום מסך, ומאמא הופכת אותו למתכון מסודר.
+            </Text>
+          </View>
+        </View>
+        <View className="flex-1" />
+        <View className="gap-3">
+          {ready ? (
+            <Button
+              className="w-full"
+              disabled={busy}
+              onPress={() => {
+                beginAttempt();
+                void signIn()
+                  .catch((error: unknown) => {
+                    const message = reportSignInFailure(error, "google");
+                    if (message) {
+                      setError(message);
+                    }
+                  })
+                  .finally(() => setBusy(false));
+              }}
+              size="lg"
+            >
+              <Text>המשך עם Google</Text>
+            </Button>
+          ) : null}
+          {devLogin ? (
+            <Button
+              className="w-full"
+              disabled={busy}
+              onPress={() => {
+                beginAttempt();
+                void signInDev()
+                  .catch((error: unknown) => {
+                    const message = reportSignInFailure(error, "dev");
+                    if (message) {
+                      setError(message);
+                    }
+                  })
+                  .finally(() => setBusy(false));
+              }}
+              size="lg"
+              variant="secondary"
+            >
+              <Text>כניסת פיתוח</Text>
+            </Button>
+          ) : null}
+          {!ready && !devLogin ? (
+            <Text className="text-center">
+              {missingSignInConfigMessage({
+                supabase: supabaseReady,
+                google: googleReady,
+                platform: Platform.OS,
+              })}
+            </Text>
+          ) : null}
+          {error ? <Text className="text-destructive text-center">{error}</Text> : null}
+        </View>
+      </ScrollView>
     </View>
   );
 }

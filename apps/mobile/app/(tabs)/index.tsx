@@ -1,196 +1,88 @@
+import { CategoryTile } from "@/components/category-tile";
 import { useLibrary } from "@/components/library-provider";
-import { RecipeCard } from "@/components/recipe-card";
+import { Mama, MAMA_DELAY_MS } from "@/components/mama";
+import { SearchBar } from "@/components/search-bar";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
+import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
-import { filterRecipes, type RecipeLayout } from "@/lib/filter-recipes";
-import { Link } from "expo-router";
-import { LayoutGrid, List, SearchX } from "lucide-react-native";
+import { Wash } from "@/components/wash";
+import { greeting } from "@/lib/greeting";
+import { Link, useRouter } from "expo-router";
+import { Plus } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-export default function RecipesScreen() {
+/** Home is a category picker (Design System: HomeScreen): greeting, search, then the categories. */
+export default function HomeScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { ready, categories } = useLibrary();
   const [query, setQuery] = useState("");
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [layout, setLayout] = useState<RecipeLayout>("list");
-  const { ready, recipes, categories: storedCategories, previewFor } = useLibrary();
+  const sorted = useMemo(
+    () => [...categories].sort((left, right) => left.sortOrder - right.sortOrder),
+    [categories],
+  );
 
-  const categories = useMemo(
-    () => [...storedCategories].sort((left, right) => left.sortOrder - right.sortOrder),
-    [storedCategories],
-  );
-  const results = useMemo(
-    () => filterRecipes(recipes, query, categoryId),
-    [recipes, query, categoryId],
-  );
-  const filtering = query.trim().length > 0 || categoryId !== null;
+  const openRecipes = (params: { q?: string; category?: string }) =>
+    router.push({ pathname: "/recipes", params: { ...params, at: String(Date.now()) } });
 
   return (
     <View className="bg-background flex-1">
-      <View className="gap-3 px-4 pb-2 pt-3">
-        <Input
-          accessibilityLabel="חיפוש מתכונים"
+      <Wash />
+      <ScrollView
+        contentContainerClassName="gap-5 px-5 pb-8"
+        contentContainerStyle={{ paddingTop: insets.top + 12 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View className="flex-row items-center justify-between">
+          <ThemeToggle />
+          <Link href="/add" asChild>
+            <IconButton accessibilityLabel="הוספת מתכון" icon={Plus} variant="ink" />
+          </Link>
+        </View>
+
+        <View>
+          <Text className="text-muted-foreground">{greeting(new Date().getHours())}</Text>
+          <Text variant="display">מה מבשלים היום?</Text>
+        </View>
+
+        <SearchBar
           onChangeText={setQuery}
-          placeholder="חיפוש לפי שם, מצרך או תגית"
+          onSubmit={(text) => {
+            if (text.trim()) {
+              openRecipes({ q: text.trim() });
+            }
+          }}
           value={query}
         />
-        <ScrollView
-          horizontal
-          contentContainerClassName="gap-2"
-          showsHorizontalScrollIndicator={false}
-        >
-          <CategoryChip
-            label="הכל"
-            onPress={() => setCategoryId(null)}
-            selected={categoryId === null}
-          />
-          {categories.map((category) => (
-            <CategoryChip
-              key={category.id}
-              label={category.name}
-              onPress={() => setCategoryId(category.id)}
-              selected={categoryId === category.id}
-            />
-          ))}
-        </ScrollView>
-        <View className="flex-row items-center justify-between">
-          <Text className="text-muted-foreground text-caption">
-            {results.length === 1 ? "מתכון אחד" : `${results.length} מתכונים`}
-          </Text>
-          <View className="flex-row gap-1">
-            <LayoutButton
-              icon={List}
-              label="רשימה"
-              onPress={() => setLayout("list")}
-              selected={layout === "list"}
-            />
-            <LayoutButton
-              icon={LayoutGrid}
-              label="רשת"
-              onPress={() => setLayout("grid")}
-              selected={layout === "grid"}
-            />
-          </View>
-        </View>
-      </View>
 
-      {!ready ? (
-        <View className="flex-1 items-center justify-center px-8">
-          <Text className="text-center">טוענים את המתכונים.</Text>
-        </View>
-      ) : results.length === 0 ? (
-        <View className="flex-1 items-center justify-center gap-3 px-8">
-          <Icon as={SearchX} className="text-muted-foreground" size={40} />
-          <Text className="text-center" variant="title2">
-            {filtering ? "לא מצאנו מתכון כזה" : "עדיין אין מתכונים"}
-          </Text>
-          <Text className="text-muted-foreground text-center">
-            {filtering
-              ? "נסו מילה אחרת, או הציגו את כל הקטגוריות."
-              : "כשתוסיפו מתכון הוא יופיע כאן."}
-          </Text>
-          {filtering ? (
-            <Button
-              onPress={() => {
-                setQuery("");
-                setCategoryId(null);
-              }}
-              variant="secondary"
-            >
-              <Text>נקו את הסינון</Text>
+        <View className="mt-2 flex-row items-center justify-between">
+          <Text variant="title2">קטגוריות</Text>
+          <Link href="/categories" asChild>
+            <Button size="sm" variant="link">
+              <Text>עריכה</Text>
             </Button>
-          ) : null}
+          </Link>
         </View>
-      ) : (
-        <ScrollView contentContainerClassName="gap-3 px-4 pb-8">
-          {layout === "list" ? (
-            results.map((recipe) => (
-              <RecipeCard
-                key={recipe.id}
-                categories={categories}
-                layout="list"
-                previewUri={previewFor(recipe.originalImages[0]?.path ?? "")}
-                recipe={recipe}
-              />
-            ))
-          ) : (
-            <View className="flex-row flex-wrap">
-              {results.map((recipe) => (
-                <View key={recipe.id} className="w-1/2 p-1">
-                  <RecipeCard
-                    categories={categories}
-                    layout="grid"
-                    previewUri={previewFor(recipe.originalImages[0]?.path ?? "")}
-                    recipe={recipe}
-                  />
-                </View>
-              ))}
-            </View>
-          )}
-        </ScrollView>
-      )}
-      <View className="px-4 pb-4 pt-2">
-        <Link href="/add" asChild>
-          <Button accessibilityLabel="הוספת מתכון" size="lg">
-            <Text>הוספת מתכון</Text>
-          </Button>
-        </Link>
-      </View>
+
+        {!ready ? (
+          <View className="items-center gap-2 py-6">
+            <Mama delayMs={MAMA_DELAY_MS} pose="stir" size={160} />
+          </View>
+        ) : sorted.length === 0 ? (
+          <Text className="text-muted-foreground">עוד אין קטגוריות. אפשר להוסיף אותן במסך הקטגוריות.</Text>
+        ) : (
+          <View className="-m-2 flex-row flex-wrap">
+            {sorted.map((category) => (
+              <View key={category.id} className="w-1/2 p-2">
+                <CategoryTile category={category} onPress={() => openRecipes({ category: category.id })} />
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
     </View>
-  );
-}
-
-function CategoryChip({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      className={
-        selected
-          ? "bg-primary rounded-full px-4 py-2"
-          : "bg-secondary border-border rounded-full border px-4 py-2"
-      }
-      onPress={onPress}
-    >
-      <Text className={selected ? "text-primary-foreground font-sans-medium" : "font-sans-medium"}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function LayoutButton({
-  label,
-  selected,
-  onPress,
-  icon,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-  icon: typeof List;
-}) {
-  return (
-    <Pressable
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      className={
-        selected ? "bg-secondary flex-row items-center gap-1 rounded-full px-3 py-2" : "flex-row items-center gap-1 rounded-full px-3 py-2"
-      }
-      onPress={onPress}
-    >
-      <Icon as={icon} className={selected ? "text-foreground" : "text-muted-foreground"} size={18} />
-      <Text className="text-caption">{label}</Text>
-    </Pressable>
   );
 }
