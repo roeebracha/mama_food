@@ -662,7 +662,9 @@ The cards come from tool results, not from the model's text. A recipe id or a UR
 
 The dock also hides while the keyboard is up and before sign-in. Tapping it opens mamaAI through `mamaAiHref()`. Screens that scroll under the dock add `MAMA_DOCK_CLEARANCE` to their bottom padding. The rules are plain functions in `lib/mama-stage.ts` and are tested with vitest. On web, Mama is not drawn (`mama.web.tsx`), so the dock shows the app icon.
 
-**Next, stacked on this record.** (1) A screen's own Mama becomes a hero slot that the same instance flies into and out of, so the in-screen `<Mama>` elements go away. (2) Screens send product events (`recipe.opened`, `recipe.saved`, `favorite.added`), and a pure director in `lib/` maps them to poses with priorities and cooldowns. (3) A speech bubble beside the dock for quick questions, over `lib/mama-chat.ts`, which hands off to mamaAI for a longer thread. Each gets its own pull request.
+**Update: the hero slot.** A screen where Mama is the protagonist (Home and the recipe list while loading, an empty list, processing) renders `<MamaSlot pose size delayMs? />`. The slot draws nothing. It measures itself in the window, measures again on the navigator's `transitionEnd`, and declares a `hero` scene. A hero outranks the screen's own scene, so the recipe list can keep `{ placement: "dock", lift }` and still hand Mama to its empty state. The stage flies the same instance there in 380ms (`MAMA_FLIGHT_MS`, longer than UI timing because Mama is the motion) and grows her from the cropped 64pt portrait to her whole body, then flies her back. With Reduce Motion she fades out and in at the new place instead. A hero with `delayMs` takes Mama only if the state lasts that long; until then she stays in the dock. The stage centres her box and moves it with transforms, because `left` is swapped in RTL on native and not on web. The Lottie is drawn once at 220pt (`MAMA_ART_SIZE`) and scaled, so she never remounts mid-flight. On web, where Mama is not drawn, the hero is empty, as before. mamaAI still draws its own Mama and declares `hidden`; its chat is the next step.
+
+**Next, stacked on this record.** (1) Screens send product events (`recipe.opened`, `recipe.saved`, `favorite.added`), and a pure director in `lib/` maps them to poses with priorities and cooldowns. (2) A speech bubble beside the dock for quick questions, over `lib/mama-chat.ts`, which hands off to mamaAI for a longer thread. Each gets its own pull request.
 
 **Also considered.**
 
@@ -671,7 +673,7 @@ The dock also hides while the keyboard is up and before sign-in. Tapping it open
 - A global store (zustand) for the scene. The app keeps state in context with reducers (`AuthProvider`, `LibraryProvider`). One more context is the smaller change.
 - `@gorhom/bottom-sheet` for the chat. The owner chose a small bubble by Mama. A sheet can come later without changing the stage.
 
-**Consequences.** A new screen gets the dock unless it says otherwise. A screen that draws its own Mama must declare `hidden` in the same change. A bottom bar that the dock would cover must pass its height as `lift`. Do not position Mama from a screen. The dock is 64pt, the smallest size in the design system's table, and smaller than that she stops reading.
+**Consequences.** A new screen gets the dock unless it says otherwise. A large Mama on a screen is a `MamaSlot`, not a `<Mama>`. A screen that still draws its own Mama must declare `hidden` in the same change. A bottom bar that the dock would cover must pass its height as `lift`. Do not position Mama from a screen. The dock is 64pt, the smallest size in the design system's table, and smaller than that she stops reading.
 
 ---
 
@@ -702,4 +704,4 @@ The dock also hides while the keyboard is up and before sign-in. Tapping it open
 | 022 | Sign in with Apple on iOS only, hidden until `EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED=true` |
 | 023 | Design system v2: calm palette, category colors, Playpen headlines over IBM Plex Sans Hebrew; tokens in `design-tokens.ts`, mirrored and tested in `global.css` |
 | 024 | Search agent on the server: AI SDK `ToolLoopAgent` through AI Gateway on `SEARCH_AGENT_MODEL`; tools search saved recipes by ingredients and the web; cards come from tool results |
-| 025 | One Mama on screen: `MamaStage` in the root layout; screens declare `dock` or `hidden` with `useMamaScene`; a 64pt dock at the end corner opens mamaAI |
+| 025 | One Mama on screen: `MamaStage` in the root layout; screens declare `dock` or `hidden` with `useMamaScene`; a 64pt dock at the end corner opens mamaAI; a `MamaSlot` makes her fly in as the screen's hero |

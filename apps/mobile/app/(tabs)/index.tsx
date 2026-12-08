@@ -1,7 +1,7 @@
 import { CategoryTile } from "@/components/category-tile";
 import { useLibrary } from "@/components/library-provider";
-import { Mama, MAMA_DELAY_MS } from "@/components/mama";
-import { useMamaScene } from "@/components/mama-provider";
+import { MAMA_DELAY_MS } from "@/components/mama";
+import { MamaSlot } from "@/components/mama-slot";
 import { SearchBar } from "@/components/search-bar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,6 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { ready, categories } = useLibrary();
-  useMamaScene(ready ? { placement: "dock" } : { placement: "hidden" });
   const [query, setQuery] = useState("");
   const sorted = useMemo(
     () => [...categories].sort((left, right) => left.sortOrder - right.sortOrder),
@@ -72,7 +71,7 @@ export default function HomeScreen() {
 
         {!ready ? (
           <View className="items-center gap-2 py-6">
-            <Mama delayMs={MAMA_DELAY_MS} pose="stir" size={160} />
+            <MamaSlot delayMs={MAMA_DELAY_MS} pose="stir" size={160} />
           </View>
         ) : sorted.length === 0 ? (
           <Text className="text-muted-foreground">עוד אין קטגוריות. אפשר להוסיף אותן במסך הקטגוריות.</Text>

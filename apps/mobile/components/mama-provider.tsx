@@ -40,19 +40,23 @@ export function useMamaStage(): MamaStageValue {
 }
 
 /**
- * Declares this screen's scene while it is focused. A screen that shows its own Mama
- * passes `{ placement: "hidden" }`, so there is never a second one on screen.
+ * Declares this screen's scene while it is focused. A screen with a photo or a focused
+ * task passes `{ placement: "hidden" }`. A large Mama is a `MamaSlot`, not a scene here.
+ * `null` declares nothing.
  */
-export function useMamaScene(scene: MamaScene) {
+export function useMamaScene(scene: MamaScene | null) {
   const { register, unregister } = useMamaStage();
   const id = useId();
-  const placement = scene.placement;
-  const lift = scene.placement === "dock" ? scene.lift : undefined;
+  // Scenes are small plain objects; the key keeps the effect from re-running on every render.
+  const key = scene ? JSON.stringify(scene) : null;
 
   useFocusEffect(
     useCallback(() => {
-      register(id, placement === "dock" ? { placement, lift } : { placement });
+      if (key === null) {
+        return;
+      }
+      register(id, JSON.parse(key) as MamaScene);
       return () => unregister(id);
-    }, [id, placement, lift, register, unregister]),
+    }, [id, key, register, unregister]),
   );
 }
