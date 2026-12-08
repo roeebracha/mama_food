@@ -465,6 +465,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Update.** The add flow now shows the photo before it is sent. The cook can turn it a quarter clockwise at a time until the recipe reads upright. The turn is applied in the same `manipulateAsync` call that shrinks the photo, so the JPEG is encoded once. The preview only rotates the on-screen image. Nothing is detected automatically: a turned page has no orientation metadata to read.
 
+**Update.** Each model call in the request path logs one line, `extraction model call`, with the job id, model id, source type, whether it succeeded, duration in milliseconds, and input and output tokens. It never logs the image, the recipe text, or the user id. A failed call still gets its error line from the worker. The eval script calls `extractWithUsage` directly and prints its own JSON, so it does not log this line.
+
 ---
 
 ## ADR-017 — A recipe write is one database function

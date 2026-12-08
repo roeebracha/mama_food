@@ -51,4 +51,53 @@ export async function extractWithUsage(input: {
   };
 }
 
-export const callGatewayModel: ModelCall = async (input) => (await extractWithUsage(input)).output;
+export type ModelCallRecord = {
+  jobId: string;
+  modelId: string;
+  sourceType: ExtractableSourceType;
+  ok: boolean;
+  ms: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+};
+
+// One line per model call, success or failure, so a local run or a Vercel log
+// shows what each job cost. No image bytes, recipe text, or user id. A failure
+// is also logged by the worker with its error.
+export function createGatewayModelCall(
+  deps: {
+    extract?: typeof extractWithUsage;
+    log?: (message: string, record: ModelCallRecord) => void;
+    now?: () => number;
+  } = {},
+): ModelCall {
+  const extract = deps.extract ?? extractWithUsage;
+  const log = deps.log ?? ((message, record) => console.info(message, JSON.stringify(record)));
+  const now = deps.now ?? Date.now;
+  return async (input) => {
+    const started = now();
+    const base = { jobId: input.jobId, modelId: input.modelId, sourceType: input.sourceType };
+    try {
+      const result = await extract(input);
+      log("extraction model call", {
+        ...base,
+        ok: true,
+        ms: now() - started,
+        inputTokens: result.inputTokens ?? null,
+        outputTokens: result.outputTokens ?? null,
+      });
+      return result.output;
+    } catch (error) {
+      log("extraction model call", {
+        ...base,
+        ok: false,
+        ms: now() - started,
+        inputTokens: null,
+        outputTokens: null,
+      });
+      throw error;
+    }
+  };
+}
+
+export const callGatewayModel: ModelCall = createGatewayModelCall();
