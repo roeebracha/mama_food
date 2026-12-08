@@ -4,11 +4,14 @@ import {
   activeScene,
   artTransform,
   boxOffset,
+  bubbleLayout,
   DEFAULT_SCENE,
   dockBottom,
   dockRect,
   heroRect,
   MAMA_ART_SIZE,
+  MAMA_BUBBLE_GAP,
+  MAMA_BUBBLE_MAX_SHARE,
   MAMA_DOCK_EDGE,
   MAMA_DOCK_GAP,
   MAMA_DOCK_SIZE,
@@ -106,5 +109,40 @@ describe("artTransform", () => {
     expect(art.scale * MAMA_ART_SIZE).toBeCloseTo(MAMA_DOCK_SIZE * 1.7);
     // The art's top sits 0.16 of the dock above the circle's top.
     expect(art.y - (art.scale * MAMA_ART_SIZE) / 2 + MAMA_DOCK_SIZE / 2).toBeCloseTo(-0.16 * MAMA_DOCK_SIZE);
+  });
+});
+
+describe("the chat bubble", () => {
+  it("keeps Mama in the dock when the keyboard opens for her bubble", () => {
+    expect(stageMode({ scene: dock, signedIn: true, keyboardVisible: true, bubbleOpen: true })).toBe("dock");
+    expect(stageMode({ scene: hidden, signedIn: true, keyboardVisible: true, bubbleOpen: true })).toBe("off");
+  });
+
+  it("puts the dock on top of the keyboard, ignoring the tab bar and lift", () => {
+    const lifted: MamaScene = { placement: "dock", lift: 80 };
+    expect(
+      dockBottom({ scene: lifted, inTabs: true, tabBarHeight: 96, safeBottom: 34, keyboardHeight: 336 }),
+    ).toBe(336 + MAMA_DOCK_GAP);
+    expect(dockBottom({ scene: lifted, inTabs: true, tabBarHeight: 96, safeBottom: 34, keyboardHeight: 0 })).toBe(
+      96 + MAMA_DOCK_GAP + 80,
+    );
+  });
+
+  it("stands above the dock, across the screen, with its tail over Mama", () => {
+    const frame = { width: 390, height: 844 };
+    const docked = dockRect(frame, 108);
+    const layout = bubbleLayout(frame, docked, 47);
+    expect(layout.width).toBe(390 - MAMA_DOCK_EDGE * 2);
+    expect(frame.height - layout.bottom).toBe(docked.y - MAMA_BUBBLE_GAP);
+    expect(layout.maxHeight).toBe(844 * MAMA_BUBBLE_MAX_SHARE);
+    // The dock is at the left edge in RTL, so the tail sits left of the centre.
+    expect(layout.tailX).toBe(MAMA_DOCK_EDGE + MAMA_DOCK_SIZE / 2 - 390 / 2);
+  });
+
+  it("shrinks to the room left under the status bar when the keyboard is up", () => {
+    const frame = { width: 390, height: 844 };
+    const docked = dockRect(frame, 336 + MAMA_DOCK_GAP);
+    const layout = bubbleLayout(frame, docked, 47);
+    expect(layout.maxHeight).toBe(docked.y - MAMA_BUBBLE_GAP - 47 - MAMA_DOCK_EDGE);
   });
 });

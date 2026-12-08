@@ -6,6 +6,7 @@ enforceRtl();
 
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { LibraryProvider } from "@/components/library-provider";
+import { MamaChatProvider } from "@/components/mama-chat-provider";
 import { MamaProvider } from "@/components/mama-provider";
 import { MamaStage } from "@/components/mama-stage";
 import { fonts } from "@/lib/design-tokens";
@@ -106,8 +107,10 @@ function RootNavigator() {
       <AuthProvider>
         <LibraryProvider>
           <MamaProvider>
-            <AuthenticatedStack />
-            <MamaStage />
+            <MamaChatProvider>
+              <AuthenticatedStack />
+              <MamaStage />
+            </MamaChatProvider>
           </MamaProvider>
         </LibraryProvider>
       </AuthProvider>

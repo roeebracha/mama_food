@@ -52,24 +52,38 @@ export function activeScene(entries: readonly MamaSceneEntry[]): MamaScene {
 
 export type StageMode = "dock" | "hero" | "off";
 
-export function stageMode(options: { scene: MamaScene; signedIn: boolean; keyboardVisible: boolean }): StageMode {
-  const { scene, signedIn, keyboardVisible } = options;
+export function stageMode(options: {
+  scene: MamaScene;
+  signedIn: boolean;
+  keyboardVisible: boolean;
+  /** The chat bubble is open, so the keyboard is hers and she stays. */
+  bubbleOpen?: boolean;
+}): StageMode {
+  const { scene, signedIn, keyboardVisible, bubbleOpen = false } = options;
   if (!signedIn || scene.placement === "hidden") {
     return "off";
   }
   if (scene.placement === "hero") {
     return "hero";
   }
-  return keyboardVisible ? "off" : "dock";
+  return keyboardVisible && !bubbleOpen ? "off" : "dock";
 }
 
-/** The dock's distance from the bottom of the window. */
+/**
+ * The dock's distance from the bottom of the window. While the chat bubble is open and
+ * the keyboard is up, the dock rides on top of the keyboard and the bubble on top of her.
+ */
 export function dockBottom(options: {
   scene: MamaScene;
   inTabs: boolean;
   tabBarHeight: number;
   safeBottom: number;
+  keyboardHeight?: number;
 }): number {
+  const keyboard = Math.max(options.keyboardHeight ?? 0, 0);
+  if (keyboard > 0) {
+    return keyboard + MAMA_DOCK_GAP;
+  }
   const lift = options.scene.placement === "dock" ? Math.max(options.scene.lift ?? 0, 0) : 0;
   const floor = options.inTabs ? options.tabBarHeight : options.safeBottom;
   return floor + MAMA_DOCK_GAP + lift;
@@ -106,4 +120,33 @@ export function artTransform(hero: number, size: number): { y: number; scale: nu
   const art = size * factor;
   const top = -0.16 * (1 - hero) * size;
   return { y: top + art / 2 - size / 2, scale: art / MAMA_ART_SIZE };
+}
+
+/** Space between the dock and the chat bubble above her; the bubble's tail sits in it. */
+export const MAMA_BUBBLE_GAP = 14;
+/** The bubble is a quick question, not a screen: at most this share of the window. */
+export const MAMA_BUBBLE_MAX_SHARE = 0.6;
+
+export type BubbleLayout = {
+  width: number;
+  /** From the bottom of the stage to the bottom of the bubble. */
+  bottom: number;
+  maxHeight: number;
+  /** The tail's offset from the bubble's centre, so it points at Mama. */
+  tailX: number;
+};
+
+/**
+ * The chat bubble stands above the dock, across the screen with the dock's edge margin
+ * on both sides, and its tail points down at her. It never reaches under the status bar.
+ */
+export function bubbleLayout(frame: { width: number; height: number }, dock: MamaRect, safeTop: number): BubbleLayout {
+  const bottom = frame.height - dock.y + MAMA_BUBBLE_GAP;
+  const room = frame.height - bottom - safeTop - MAMA_DOCK_EDGE;
+  return {
+    width: frame.width - MAMA_DOCK_EDGE * 2,
+    bottom,
+    maxHeight: Math.max(Math.min(frame.height * MAMA_BUBBLE_MAX_SHARE, room), 0),
+    tailX: dock.x + dock.size / 2 - frame.width / 2,
+  };
 }

@@ -2,7 +2,8 @@ import type { SavedRecipeMatch, SearchResult, WebRecipe } from "@mama/shared";
 
 /**
  * One bubble in the mamaAI chat. The server keeps no history: each question is
- * its own search, and the thread lives only on this screen.
+ * its own search. The thread lives in memory on the phone, shared by the bubble by
+ * the dock and the mamaAI tab, and is cleared when the cook changes.
  */
 export type ChatMessage =
   | { id: string; role: "cook"; text: string }
@@ -20,7 +21,9 @@ export type ChatMessage =
 export type ChatAction =
   | { type: "ask"; cookId: string; mamaId: string; text: string }
   | { type: "answered"; mamaId: string; result: SearchResult }
-  | { type: "failed"; mamaId: string; message: string };
+  | { type: "failed"; mamaId: string; message: string }
+  /** A new cook signed in: the thread was someone else's. */
+  | { type: "reset" };
 
 export const EMPTY_ANSWER = "לא מצאתי משהו מתאים. נסו לספר לי עוד מצרך או סוג מנה.";
 
@@ -47,6 +50,8 @@ export function reduceChat(messages: readonly ChatMessage[], action: ChatAction)
           : message,
       );
     }
+    case "reset":
+      return [];
     case "failed":
       return messages.map((message) =>
         message.id === action.mamaId

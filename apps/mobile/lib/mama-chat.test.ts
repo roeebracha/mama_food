@@ -41,6 +41,17 @@ describe("reduceChat", () => {
     expect((next[1] as Extract<ChatMessage, { status: "answered" }>).text).toBe(EMPTY_ANSWER);
   });
 
+  it("clears the thread for a new cook, and drops a late answer to the old one", () => {
+    const cleared = reduceChat(asked, { type: "reset" });
+    expect(cleared).toEqual([]);
+    const late = reduceChat(cleared, {
+      type: "answered",
+      mamaId: "m1",
+      result: { answer: "שקשוקה", savedRecipes: [], webRecipes: [] },
+    });
+    expect(late).toEqual([]);
+  });
+
   it("turns the thinking bubble into a failure sentence", () => {
     const next = reduceChat(asked, { type: "failed", mamaId: "m1", message: "נסו שוב." });
     expect(next[1]).toEqual({ id: "m1", role: "mama", status: "failed", text: "נסו שוב." });
