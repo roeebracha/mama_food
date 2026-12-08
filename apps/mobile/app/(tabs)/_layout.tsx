@@ -2,7 +2,7 @@ import { TabBar } from "@/components/tab-bar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { fonts } from "@/lib/design-tokens";
 import { Tabs } from "expo-router";
-import { BookOpen, House, Tags } from "lucide-react-native";
+import { BookOpen, House, Sparkles, Tags } from "lucide-react-native";
 
 export default function TabLayout() {
   return (
@@ -34,6 +34,13 @@ export default function TabLayout() {
         options={{
           title: "קטגוריות",
           tabBarIcon: ({ color, size, focused }) => <Tags color={color} size={size} strokeWidth={focused ? 2.5 : 2} />,
+        }}
+      />
+      <Tabs.Screen
+        name="mama-ai"
+        options={{
+          title: "mamaAI",
+          tabBarIcon: ({ color, size, focused }) => <Sparkles color={color} size={size} strokeWidth={focused ? 2.5 : 2} />,
         }}
       />
     </Tabs>

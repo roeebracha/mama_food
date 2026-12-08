@@ -643,6 +643,8 @@ The cards come from tool results, not from the model's text. A recipe id or a UR
 
 **Consequences.** Web pages are untrusted text inside the model's context. The only other tool reads the same cook's recipes and writes nothing, so an injected instruction cannot change data or reach another user. Do not add a tool that writes (save a recipe, delete) to this agent without a confirmation step from the cook. There is no per-user cap on searches yet. Add one, like ADR-020, before the route is open beyond testers. The phone opens web results as links. Importing a web recipe is a later decision.
 
+**Update.** The phone reaches the agent from a fourth tab, `mamaAI`, at route `/mama-ai`. The screen is a chat: the cook's bubbles sit on the left and Mama's on the right, as in a Hebrew messaging app. Saved-recipe cards open `/recipe/[id]`, and web cards open the browser. Another screen can open the chat with a question through `mamaAiHref(question)`, which passes `q` and `at`, and the question is asked on arrival. Which screens do that is left open. The server keeps no history. Each question is its own search, and the thread lives only on the screen until the app closes. A follow-up such as "and without onions?" does not know the earlier question. Sending the thread to the agent is a later change to `searchRequestSchema`.
+
 ---
 
 ## Index
