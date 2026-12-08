@@ -14,6 +14,29 @@ import { runExtractionJob, runScheduledExtraction } from "./worker";
 const caller: Caller = { userId: "user-a", jwt: "token-a" };
 
 describe("extraction worker", () => {
+  it("tells the model call which job it is for", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    let seenJobId = "";
+    await runExtractionJob({
+      store,
+      caller,
+      job: started,
+      bytes: new Uint8Array([1]),
+      modelId: "test-model",
+      callModel: async (call) => {
+        seenJobId = call.jobId;
+        return { title: "" };
+      },
+      log: () => {},
+    });
+    expect(seenJobId).toBe(started.id);
+  });
+
   it("stores a done job only when the draft validates", async () => {
     const store = createMemoryStore();
     const started = await store.startJob(caller, {

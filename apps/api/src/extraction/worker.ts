@@ -14,6 +14,7 @@ function defaultLog(message: string, error: unknown): void {
 }
 
 export type ModelCall = (input: {
+  jobId: string;
   modelId: string;
   bytes: Uint8Array;
   sourceType: ExtractionJob["sourceType"];
@@ -72,6 +73,7 @@ export async function runExtractionJob(input: {
   }
   try {
     const output = await input.callModel({
+      jobId: input.job.id,
       modelId: input.modelId,
       bytes: input.bytes,
       sourceType: input.job.sourceType,
