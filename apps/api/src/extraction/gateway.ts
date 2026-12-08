@@ -12,6 +12,7 @@ function prompt(sourceType: string): string {
     "The image is a handwritten note, a screenshot, or a photo of a recipe.",
     `The source type is ${sourceType}.`,
     "Write the title, ingredient names, notes, and steps in Hebrew.",
+    "List every ingredient the recipe uses, including one that appears only in a step.",
     "Use null when a number or a note is not in the image.",
     "Do not invent ingredients that are not visible.",
     "Steps are the cooking actions, in order, one string each.",
