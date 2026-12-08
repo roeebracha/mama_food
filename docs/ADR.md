@@ -649,6 +649,32 @@ The cards come from tool results, not from the model's text. A recipe id or a UR
 
 ---
 
+## ADR-025 — One Mama on screen, in a dock when a screen has none
+
+**Status:** Accepted for review.
+
+**Context.** Mama appears only where a screen draws her: Home while loading, an empty or loading recipe list, and photo processing. Everywhere else she is gone. The product direction is a Mama who is always there, who reacts to what the cook does (a chef's kiss when a recipe opens), and who opens a chat when tapped. `design/README.md` says "One Mama per screen", and a second, floating Mama beside a screen's own Mama would break that.
+
+**Decision.** There is one Mama layer, `MamaStage`, mounted once in `app/_layout.tsx` inside `MamaProvider`, next to the navigation stack. Screens do not position her. A screen declares a scene while it is focused, with `useMamaScene`:
+
+- `{ placement: "dock" }` (the default for a screen that declares nothing): Mama sits in a 64pt round dock on `surface`, at the end corner, which is the left in RTL. She stands above the tab bar on a tab, and above the home indicator on a pushed screen. `lift` raises her above a bar the screen owns, such as the add button on the recipe list. In the dock her 512 canvas is drawn larger and cropped by the circle to her face and apron (`dockPortrait`). She plays `idle`.
+- `{ placement: "hidden" }`: the screen shows its own Mama (Home and the recipe list while loading or empty, processing, mamaAI), a photo (preview), or a focused form (the add flow). The dock steps aside, so there is still one Mama on screen.
+
+The dock also hides while the keyboard is up and before sign-in. Tapping it opens mamaAI through `mamaAiHref()`. Screens that scroll under the dock add `MAMA_DOCK_CLEARANCE` to their bottom padding. The rules are plain functions in `lib/mama-stage.ts` and are tested with vitest. On web, Mama is not drawn (`mama.web.tsx`), so the dock shows the app icon.
+
+**Next, stacked on this record.** (1) A screen's own Mama becomes a hero slot that the same instance flies into and out of, so the in-screen `<Mama>` elements go away. (2) Screens send product events (`recipe.opened`, `recipe.saved`, `favorite.added`), and a pure director in `lib/` maps them to poses with priorities and cooldowns. (3) A speech bubble beside the dock for quick questions, over `lib/mama-chat.ts`, which hands off to mamaAI for a longer thread. Each gets its own pull request.
+
+**Also considered.**
+
+- A floating Mama beside the screen's own Mama. It was quick to build, but two Mamas compete, and it breaks the design rule.
+- Each screen draws its own dock. Every screen would repeat the position, the safe area and the tab bar height, and Mama would remount and restart her animation on every navigation.
+- A global store (zustand) for the scene. The app keeps state in context with reducers (`AuthProvider`, `LibraryProvider`). One more context is the smaller change.
+- `@gorhom/bottom-sheet` for the chat. The owner chose a small bubble by Mama. A sheet can come later without changing the stage.
+
+**Consequences.** A new screen gets the dock unless it says otherwise. A screen that draws its own Mama must declare `hidden` in the same change. A bottom bar that the dock would cover must pass its height as `lift`. Do not position Mama from a screen. The dock is 64pt, the smallest size in the design system's table, and smaller than that she stops reading.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -676,3 +702,4 @@ The cards come from tool results, not from the model's text. A recipe id or a UR
 | 022 | Sign in with Apple on iOS only, hidden until `EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED=true` |
 | 023 | Design system v2: calm palette, category colors, Playpen headlines over IBM Plex Sans Hebrew; tokens in `design-tokens.ts`, mirrored and tested in `global.css` |
 | 024 | Search agent on the server: AI SDK `ToolLoopAgent` through AI Gateway on `SEARCH_AGENT_MODEL`; tools search saved recipes by ingredients and the web; cards come from tool results |
+| 025 | One Mama on screen: `MamaStage` in the root layout; screens declare `dock` or `hidden` with `useMamaScene`; a 64pt dock at the end corner opens mamaAI |

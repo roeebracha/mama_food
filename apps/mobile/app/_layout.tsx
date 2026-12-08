@@ -6,6 +6,8 @@ enforceRtl();
 
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { LibraryProvider } from "@/components/library-provider";
+import { MamaProvider } from "@/components/mama-provider";
+import { MamaStage } from "@/components/mama-stage";
 import { fonts } from "@/lib/design-tokens";
 import { NAV_THEME } from "@/lib/theme";
 import { PortalHost } from "@rn-primitives/portal";
@@ -103,7 +105,10 @@ function RootNavigator() {
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <AuthProvider>
         <LibraryProvider>
-          <AuthenticatedStack />
+          <MamaProvider>
+            <AuthenticatedStack />
+            <MamaStage />
+          </MamaProvider>
         </LibraryProvider>
       </AuthProvider>
       <PortalHost />

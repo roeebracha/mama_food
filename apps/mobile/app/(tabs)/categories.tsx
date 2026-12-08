@@ -3,6 +3,7 @@ import { useLibrary } from "@/components/library-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
+import { MAMA_DOCK_CLEARANCE } from "@/lib/mama-stage";
 import { useState } from "react";
 import { View } from "react-native";
 import { ScrollView } from "react-native";
@@ -15,7 +16,11 @@ export default function CategoriesScreen() {
   const sorted = [...categories].sort((left, right) => left.sortOrder - right.sortOrder);
 
   return (
-    <ScrollView className="bg-background flex-1" contentContainerClassName="gap-4 px-4 py-4">
+    <ScrollView
+      className="bg-background flex-1"
+      contentContainerClassName="gap-4 px-4 pt-4"
+      contentContainerStyle={{ paddingBottom: MAMA_DOCK_CLEARANCE }}
+    >
       <Text className="text-muted-foreground">
         קטגוריה בשימוש לא נמחקת. אפשר לשנות לה שם.
       </Text>

@@ -1,3 +1,4 @@
+import { useMamaScene } from "@/components/mama-provider";
 import { Text } from "@/components/ui/text";
 import { addPhotoErrorMessage } from "@/lib/extraction/start-error";
 import type { ExtractableSourceType } from "@mama/shared";
@@ -38,6 +39,7 @@ export default function AddRecipeScreen() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useMamaScene({ placement: "hidden" });
 
   async function pick(choice: Choice) {
     if (busy) {

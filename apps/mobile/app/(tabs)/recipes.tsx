@@ -1,11 +1,13 @@
 import { useLibrary } from "@/components/library-provider";
 import { Mama, MAMA_DELAY_MS } from "@/components/mama";
+import { useMamaScene } from "@/components/mama-provider";
 import { RecipeCard } from "@/components/recipe-card";
 import { SearchBar } from "@/components/search-bar";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { filterRecipes, type RecipeLayout } from "@/lib/filter-recipes";
+import { MAMA_DOCK_CLEARANCE } from "@/lib/mama-stage";
 import { Link, useLocalSearchParams } from "expo-router";
 import { LayoutGrid, List } from "lucide-react-native";
 import { useMemo, useState } from "react";
@@ -41,6 +43,10 @@ function RecipeList({ initialQuery, initialCategoryId }: { initialQuery: string;
     [recipes, query, categoryId],
   );
   const filtering = query.trim().length > 0 || categoryId !== null;
+  const [addRowHeight, setAddRowHeight] = useState(0);
+  useMamaScene(
+    !ready || results.length === 0 ? { placement: "hidden" } : { placement: "dock", lift: addRowHeight },
+  );
 
   return (
     <View className="bg-background flex-1">
@@ -115,7 +121,7 @@ function RecipeList({ initialQuery, initialCategoryId }: { initialQuery: string;
           ) : null}
         </View>
       ) : (
-        <ScrollView contentContainerClassName="gap-3 px-4 pb-8">
+        <ScrollView contentContainerClassName="gap-3 px-4" contentContainerStyle={{ paddingBottom: MAMA_DOCK_CLEARANCE }}>
           {layout === "list" ? (
             results.map((recipe) => (
               <RecipeCard
@@ -142,7 +148,7 @@ function RecipeList({ initialQuery, initialCategoryId }: { initialQuery: string;
           )}
         </ScrollView>
       )}
-      <View className="px-4 pb-4 pt-2">
+      <View className="px-4 pb-4 pt-2" onLayout={(event) => setAddRowHeight(event.nativeEvent.layout.height)}>
         <Link href="/add" asChild>
           <Button accessibilityLabel="הוספת מתכון" size="lg">
             <Text>הוספת מתכון</Text>

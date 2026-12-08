@@ -1,6 +1,7 @@
 import { CategoryTile } from "@/components/category-tile";
 import { useLibrary } from "@/components/library-provider";
 import { Mama, MAMA_DELAY_MS } from "@/components/mama";
+import { useMamaScene } from "@/components/mama-provider";
 import { SearchBar } from "@/components/search-bar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
 import { Wash } from "@/components/wash";
 import { greeting } from "@/lib/greeting";
+import { MAMA_DOCK_CLEARANCE } from "@/lib/mama-stage";
 import { Link, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useMemo, useState } from "react";
@@ -19,6 +21,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { ready, categories } = useLibrary();
+  useMamaScene(ready ? { placement: "dock" } : { placement: "hidden" });
   const [query, setQuery] = useState("");
   const sorted = useMemo(
     () => [...categories].sort((left, right) => left.sortOrder - right.sortOrder),
@@ -32,8 +35,8 @@ export default function HomeScreen() {
     <View className="bg-background flex-1">
       <Wash />
       <ScrollView
-        contentContainerClassName="gap-5 px-5 pb-8"
-        contentContainerStyle={{ paddingTop: insets.top + 12 }}
+        contentContainerClassName="gap-5 px-5"
+        contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: MAMA_DOCK_CLEARANCE }}
         keyboardShouldPersistTaps="handled"
       >
         <View className="flex-row items-center justify-between">
