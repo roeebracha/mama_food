@@ -1,4 +1,5 @@
 import { useLibrary } from "@/components/library-provider";
+import { useMamaScene } from "@/components/mama-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -22,6 +23,7 @@ export default function ReviewRecipeScreen() {
   const { categories, addRecipe, previewFor } = useLibrary();
   const [form, setForm] = useState<ReviewForm | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useMamaScene({ placement: "hidden" });
 
   useEffect(() => {
     if (!jobId) {

@@ -2,6 +2,7 @@ import { useLibrary, useRecipe } from "@/components/library-provider";
 import { Text } from "@/components/ui/text";
 import { apiBaseUrl, apiJson } from "@/lib/api/library";
 import { runWithLiveSession } from "@/lib/auth/live-session";
+import { MAMA_DOCK_CLEARANCE } from "@/lib/mama-stage";
 import { categoryNames, sourceLabel, timeSummary } from "@/lib/recipe-labels";
 import type { Ingredient } from "@mama/shared";
 import { Link, Stack, useLocalSearchParams } from "expo-router";
@@ -48,7 +49,11 @@ export default function RecipeScreen() {
   return (
     <>
       <Stack.Screen options={{ title: recipe.title }} />
-      <ScrollView className="bg-background flex-1" contentContainerClassName="gap-5 px-4 pb-10 pt-4">
+      <ScrollView
+        className="bg-background flex-1"
+        contentContainerClassName="gap-5 px-4 pt-4"
+        contentContainerStyle={{ paddingBottom: MAMA_DOCK_CLEARANCE }}
+      >
         {original ? <RecipePhoto localUri={preview} path={original.path} /> : null}
         <View className="gap-1">
           <Text className="font-sans-bold text-2xl">{recipe.title}</Text>

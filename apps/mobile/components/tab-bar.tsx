@@ -1,3 +1,4 @@
+import { useMamaStage } from "@/components/mama-provider";
 import { Text } from "@/components/ui/text";
 import { THEME } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -14,9 +15,15 @@ type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>["tab
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: TabBarProps) {
   const { colorScheme } = useColorScheme();
   const palette = THEME[colorScheme === "dark" ? "dark" : "light"];
+  // Mama's dock sits just above this bar (ADR-025).
+  const { setTabBarHeight } = useMamaStage();
 
   return (
-    <View className="bg-background px-5 pt-2" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
+    <View
+      className="bg-background px-5 pt-2"
+      onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}
+      style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+    >
       <View
         accessibilityRole="tablist"
         className="bg-card border-border flex-row gap-1 rounded-full border p-2 shadow-md shadow-black/10"

@@ -1,4 +1,5 @@
 import { useLibrary } from "@/components/library-provider";
+import { useMamaScene } from "@/components/mama-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -35,6 +36,7 @@ export default function PreviewScreen() {
   const [quarterTurns, setQuarterTurns] = useState<QuarterTurns>(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useMamaScene({ placement: "hidden" });
 
   if (!uri || !sourceType.success) {
     return (

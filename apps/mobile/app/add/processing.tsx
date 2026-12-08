@@ -1,4 +1,5 @@
 import { Mama } from "@/components/mama";
+import { useMamaScene } from "@/components/mama-provider";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { extractionService } from "@/lib/extraction/service";
@@ -20,6 +21,7 @@ export default function ProcessingScreen() {
   const params = useLocalSearchParams<{ jobId: string }>();
   const jobId = Array.isArray(params.jobId) ? params.jobId[0] : params.jobId;
   const [job, setJob] = useState<ExtractionJob | null>(null);
+  useMamaScene({ placement: "hidden" });
 
   useEffect(() => {
     if (!jobId) {

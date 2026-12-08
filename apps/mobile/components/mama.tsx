@@ -1,4 +1,5 @@
 import confused from "@/assets/mama/mama-confused.json";
+import idle from "@/assets/mama/mama-idle.json";
 import read from "@/assets/mama/mama-read.json";
 import search from "@/assets/mama/mama-search.json";
 import sleep from "@/assets/mama/mama-sleep.json";
@@ -9,6 +10,7 @@ import { useEffect, useState } from "react";
 import { AccessibilityInfo, View, type StyleProp, type ViewStyle } from "react-native";
 
 const SOURCES: Record<MamaPose, AnimationObject> = {
+  idle: idle as AnimationObject,
   stir: stir as AnimationObject,
   read: read as AnimationObject,
   confused: confused as AnimationObject,

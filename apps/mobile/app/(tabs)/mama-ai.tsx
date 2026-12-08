@@ -1,4 +1,5 @@
 import { Mama } from "@/components/mama";
+import { useMamaScene } from "@/components/mama-provider";
 import { IconButton } from "@/components/ui/icon-button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -34,6 +35,7 @@ export default function MamaAiScreen() {
   const [draft, setDraft] = useState("");
   const scroll = useRef<ScrollViewInstance>(null);
   const thinking = isThinking(messages);
+  useMamaScene({ placement: "hidden" });
 
   const ask = useCallback((text: string) => {
     const question = text.trim();
