@@ -1,0 +1,78 @@
+import confused from "@/assets/mama/mama-confused.json";
+import read from "@/assets/mama/mama-read.json";
+import search from "@/assets/mama/mama-search.json";
+import sleep from "@/assets/mama/mama-sleep.json";
+import stir from "@/assets/mama/mama-stir.json";
+import { MAMA_DELAY_MS, mamaLoops, mamaPoster, type MamaPose } from "@/lib/mama-poses";
+import LottieView, { type AnimationObject } from "lottie-react-native";
+import { useEffect, useState } from "react";
+import { AccessibilityInfo, View, type StyleProp, type ViewStyle } from "react-native";
+
+const SOURCES: Record<MamaPose, AnimationObject> = {
+  stir: stir as AnimationObject,
+  read: read as AnimationObject,
+  confused: confused as AnimationObject,
+  sleep: sleep as AnimationObject,
+  search: search as AnimationObject,
+};
+
+export type MamaProps = {
+  pose: MamaPose;
+  /** Width and height in points; the canvas is square (design/README.md: 160–220 full screen). */
+  size?: number;
+  /** Override the pose's default looping. */
+  loop?: boolean;
+  /** Show Mama only after this many milliseconds. Loading states pass MAMA_DELAY_MS. */
+  delayMs?: number;
+  /** Only when there is no caption beside her; otherwise she is decorative. */
+  accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
+};
+
+/** Mama, the app's grandmother, playing one pose (ADR-023, design/README.md). */
+export function Mama({ pose, size = 160, loop, delayMs = 0, accessibilityLabel, style }: MamaProps) {
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [visible, setVisible] = useState(delayMs === 0);
+
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (delayMs === 0) {
+      return;
+    }
+    const timer = setTimeout(() => setVisible(true), delayMs);
+    return () => clearTimeout(timer);
+  }, [delayMs]);
+
+  const box = [{ width: size, height: size }, style];
+  if (!visible) {
+    return <View importantForAccessibility="no-hide-descendants" style={box} />;
+  }
+
+  const loops = mamaLoops(pose, loop);
+  return (
+    <View
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole={accessibilityLabel ? "image" : undefined}
+      accessible={Boolean(accessibilityLabel)}
+      importantForAccessibility={accessibilityLabel ? "yes" : "no-hide-descendants"}
+      style={box}
+    >
+      <LottieView
+        key={pose}
+        autoPlay={!reduceMotion}
+        loop={loops && !reduceMotion}
+        progress={reduceMotion ? mamaPoster(pose) : undefined}
+        resizeMode="contain"
+        source={SOURCES[pose]}
+        style={{ flex: 1 }}
+      />
+    </View>
+  );
+}
+
+export { MAMA_DELAY_MS };

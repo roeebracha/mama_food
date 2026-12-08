@@ -1,4 +1,5 @@
 import { useLibrary } from "@/components/library-provider";
+import { Mama, MAMA_DELAY_MS } from "@/components/mama";
 import { RecipeCard } from "@/components/recipe-card";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -6,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { filterRecipes, type RecipeLayout } from "@/lib/filter-recipes";
 import { Link } from "expo-router";
-import { LayoutGrid, List, SearchX } from "lucide-react-native";
+import { LayoutGrid, List } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -76,12 +77,13 @@ export default function RecipesScreen() {
       </View>
 
       {!ready ? (
-        <View className="flex-1 items-center justify-center px-8">
-          <Text className="text-center">טוענים את המתכונים.</Text>
+        <View className="flex-1 items-center justify-center gap-2 px-8">
+          <Mama delayMs={MAMA_DELAY_MS} pose="stir" size={180} />
+          <Text className="text-muted-foreground text-center">רגע, אני מביאה את המתכונים…</Text>
         </View>
       ) : results.length === 0 ? (
         <View className="flex-1 items-center justify-center gap-3 px-8">
-          <Icon as={SearchX} className="text-muted-foreground" size={40} />
+          <Mama pose={filtering ? "search" : "sleep"} size={160} />
           <Text className="text-center" variant="title2">
             {filtering ? "לא מצאנו מתכון כזה" : "עדיין אין מתכונים"}
           </Text>
