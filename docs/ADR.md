@@ -461,6 +461,8 @@ The eval script is `pnpm --filter @mama/api eval`. It reads `eval/photos`, which
 
 **Update.** The Hebrew sentence the cook sees is generic. The gateway message, the schema error, and a missing `EXTRACTION_MODEL` are logged on the server. A stuck `processing` job, a download that is not a missing object, and the per-user cap are ADR-020.
 
+**Update.** The eval chose `google/gemini-3.5-flash` for `EXTRACTION_MODEL`. It ran the default trio on three upright photos: one printed cookbook page and two handwritten notes. Gemini read every ingredient on all three, including a quantity corrected by hand. `openai/gpt-4.1` read the printed page but returned a different recipe for one handwritten note. `anthropic/claude-haiku-4.5` misread words on the printed page and invented both handwritten recipes. Gemini takes 9 to 19 seconds and returns about 2,500 to 5,000 output tokens. That is well inside the 90-second model timeout, and extraction is a job, so the cook does not wait on a request. The same run showed that a photo rotated sideways or upside down makes every model invent a recipe, so a photo has to be upright before it is sent. Three photos are enough to rule a model out, not to trust one. The eval set grows before a public release.
+
 ---
 
 ## ADR-017 — A recipe write is one database function
