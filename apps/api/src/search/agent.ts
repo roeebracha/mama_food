@@ -10,9 +10,18 @@ export const SEARCH_AGENT_TIMEOUT_MS = 45_000;
 /** Tool calls plus the final answer. Enough for "saved first, then the web". */
 export const SEARCH_AGENT_MAX_STEPS = 4;
 const MAX_WEB_RESULTS = 6;
+/**
+ * Output tokens per model call. Reasoning models such as Gemini 3.5 Flash
+ * spend part of this on thinking before the answer, so 600 cut answers
+ * mid-word. The answer itself is two to four sentences.
+ */
+export const SEARCH_AGENT_MAX_OUTPUT_TOKENS = 2000;
+/** The app shows a title and a site name. The snippet is a short hint, not the page. */
+export const MAX_SNIPPET_CHARS = 200;
 
 const INSTRUCTIONS = [
   "You help an Israeli home cook find a recipe. Answer in Hebrew, in two to four short sentences.",
+  "Address the cook in the Hebrew plural, as the app does (נסו, תוכלו, מה דעתכם), never in the masculine or feminine singular (תוכל, תוכלי, מה דעתך).",
   "When the cook lists ingredients they have, call findSavedRecipes first with each ingredient as a separate short Hebrew name.",
   "Call searchWebRecipes when the cook asks for something new, or when no saved recipe fits. Write the query in Hebrew.",
   "Mention only recipes that a tool returned. Do not write URLs or ids; the app shows the recipes as cards under your answer.",
@@ -79,6 +88,31 @@ const webOutput = z.object({
 
 type ToolOutput = { toolName: string; output: unknown };
 
+/** One line, at most MAX_SNIPPET_CHARS, cut at a word with an ellipsis. */
+export function shortSnippet(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= MAX_SNIPPET_CHARS) {
+    return line;
+  }
+  const cut = line.slice(0, MAX_SNIPPET_CHARS - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > MAX_SNIPPET_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/**
+ * If the model still hits the token cap, drop the unfinished sentence so the
+ * cook never reads half a word. With nothing complete, the chat shows its own
+ * empty-answer sentence.
+ */
+export function completeSentences(text: string, cutOff: boolean): string {
+  const trimmed = text.trim();
+  if (!cutOff) {
+    return trimmed;
+  }
+  const end = Math.max(...[".", "!", "?"].map((mark) => trimmed.lastIndexOf(mark)));
+  return end === -1 ? "" : trimmed.slice(0, end + 1);
+}
+
 /** Cards for the app, read from what the tools returned. First occurrence wins. */
 export function collectCards(results: readonly ToolOutput[]): Pick<SearchResult, "savedRecipes" | "webRecipes"> {
   const saved = new Map<string, SavedRecipeMatch>();
@@ -96,7 +130,7 @@ export function collectCards(results: readonly ToolOutput[]): Pick<SearchResult,
       // A provider error ({ error, message }) fails this parse and adds nothing.
       const parsed = webOutput.safeParse(result.output);
       for (const page of parsed.success ? parsed.data.results : []) {
-        const card = webRecipeSchema.safeParse({ ...page, snippet: page.snippet ?? "" });
+        const card = webRecipeSchema.safeParse({ ...page, snippet: shortSnippet(page.snippet ?? "") });
         if (card.success && /^https?:\/\//.test(card.data.url) && !web.has(card.data.url)) {
           web.set(card.data.url, card.data);
         }
@@ -145,7 +179,7 @@ export async function runSearchAgent(
       searchWebRecipes: deps.webSearch ?? gatewayWebSearchTool(),
     } satisfies SearchTools,
     stopWhen: isStepCount(SEARCH_AGENT_MAX_STEPS),
-    maxOutputTokens: 600,
+    maxOutputTokens: SEARCH_AGENT_MAX_OUTPUT_TOKENS,
   });
   const base = { modelId: deps.modelId };
   try {
@@ -163,7 +197,10 @@ export async function runSearchAgent(
       inputTokens: result.totalUsage.inputTokens ?? null,
       outputTokens: result.totalUsage.outputTokens ?? null,
     });
-    return { answer: result.text.trim(), ...collectCards(toolResults) };
+    return {
+      answer: completeSentences(result.text, result.finishReason === "length"),
+      ...collectCards(toolResults),
+    };
   } catch (error) {
     log("search agent run", {
       ...base,
