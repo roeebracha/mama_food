@@ -31,7 +31,7 @@ export default function RecipeScreen() {
         <Stack.Screen options={{ title: "מתכון" }} />
         <View className="bg-background flex-1 items-center justify-center gap-3 px-8">
           <Text>המתכון לא נמצא</Text>
-          <Link href="/">
+          <Link href="/recipes">
             <Text className="text-primary">חזרה למתכונים</Text>
           </Link>
         </View>

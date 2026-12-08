@@ -8,7 +8,7 @@ export default function NotFoundScreen() {
       <Stack.Screen options={{ title: "לא נמצא" }} />
       <View className="bg-background flex-1 items-center justify-center gap-4 px-8">
         <Text variant="title2">המסך לא נמצא</Text>
-        <Link href="/">
+        <Link href="/recipes">
           <Text className="text-primary font-sans-medium">חזרה למתכונים</Text>
         </Link>
       </View>
