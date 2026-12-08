@@ -58,7 +58,8 @@ export default function SignInScreen() {
           />
           <View className="gap-3">
             <Text className="text-center" variant="display">
-              כל המתכונים של <Text className="text-brand" variant="display">הבית</Text>, במקום אחד
+              {/* Styled, not a variant: a variant makes it a second heading (<h1> inside <h1> on web). */}
+              כל המתכונים של <Text className="text-brand font-display text-display">הבית</Text>, במקום אחד
             </Text>
             <Text className="text-muted-foreground text-center">
               מצלמים פתק או צילום מסך, ומאמא הופכת אותו למתכון מסודר.
