@@ -36,7 +36,7 @@ export default function SignInScreen() {
 
   return (
     <View className="bg-background flex-1 items-center justify-center gap-4 px-8">
-      <Text className="font-heebo-bold text-3xl">מאמא</Text>
+      <Text className="font-display text-title-1">מאמא</Text>
       <Text className="text-muted-foreground text-center">
         מתכונים במקום אחד. ההתחברות כרגע עם גוגל.
       </Text>

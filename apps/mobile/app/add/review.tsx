@@ -126,7 +126,7 @@ export default function ReviewRecipeScreen() {
           <Input onChangeText={(notes) => update({ notes })} value={form.notes} />
         </Field>
         <View className="gap-2">
-          <Text className="font-heebo-bold">קטגוריה</Text>
+          <Text className="font-sans-bold">קטגוריה</Text>
           <View className="flex-row flex-wrap gap-2">
             {sortedCategories.map((category) => {
               const selected = form.categoryId === category.id;
@@ -148,7 +148,7 @@ export default function ReviewRecipeScreen() {
         </View>
 
         <View className="gap-3">
-          <Text className="font-heebo-bold text-xl">מצרכים</Text>
+          <Text className="font-sans-bold text-xl">מצרכים</Text>
           {form.ingredients.map((ingredient, index) => (
             <View key={ingredient.id} className="bg-card border-border gap-2 rounded-xl border p-3">
               <Input
@@ -191,7 +191,7 @@ export default function ReviewRecipeScreen() {
         </View>
 
         <View className="gap-3">
-          <Text className="font-heebo-bold text-xl">שלבים</Text>
+          <Text className="font-sans-bold text-xl">שלבים</Text>
           {form.steps.map((step, index) => (
             <View key={step.id} className="gap-2">
               <Text className="text-muted-foreground">שלב {index + 1}</Text>
@@ -266,7 +266,7 @@ export default function ReviewRecipeScreen() {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View className="gap-2">
-      <Text className="font-heebo-bold">{label}</Text>
+      <Text className="font-sans-bold">{label}</Text>
       {children}
     </View>
   );

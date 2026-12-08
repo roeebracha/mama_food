@@ -53,7 +53,7 @@ export default function ProcessingScreen() {
       <Stack.Screen options={{ title: "מפענחים" }} />
       <View className="bg-background flex-1 items-center justify-center gap-4 px-8">
         {status === "failed" ? null : <ActivityIndicator size="large" />}
-        <Text className="text-center" variant="h3">
+        <Text className="text-center" variant="title2">
           {statusCopy[status]}
         </Text>
         {status === "failed" ? (

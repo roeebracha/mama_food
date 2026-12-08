@@ -5,19 +5,19 @@ function Input({ className, ...props }: React.ComponentProps<typeof TextInput> &
   return (
     <TextInput
       className={cn(
-        'dark:bg-input/30 border-input bg-background text-foreground font-heebo flex h-12 w-full min-w-0 flex-row items-center rounded-md border px-3 py-1 text-lg leading-6 shadow-sm shadow-black/5',
+        'border-input bg-card text-foreground font-sans text-body flex h-14 w-full min-w-0 flex-row items-center rounded-lg border-[1.5px] px-4',
         props.editable === false &&
         cn(
-          'opacity-50',
+          'opacity-40',
           Platform.select({ web: 'disabled:pointer-events-none disabled:cursor-not-allowed' })
         ),
         Platform.select({
           web: cn(
-            'placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground outline-none transition-[color,box-shadow] md:text-sm',
-            'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]',
-            'aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive'
+            'placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground outline-none transition-[color,box-shadow]',
+            'focus-visible:border-foreground focus-visible:ring-ring focus-visible:ring-2',
+            'aria-invalid:border-destructive'
           ),
-          native: 'placeholder:text-muted-foreground/50',
+          native: 'placeholder:text-muted-foreground',
         }),
         className
       )}

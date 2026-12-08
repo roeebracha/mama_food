@@ -84,7 +84,7 @@ function CategoryRow({
       {editing ? (
         <Input onChangeText={setDraft} value={draft} />
       ) : (
-        <Text className="font-heebo-bold text-xl">{name}</Text>
+        <Text className="font-sans-bold text-xl">{name}</Text>
       )}
       <Text className="text-muted-foreground">
         {count === 1 ? "מתכון אחד" : `${count} מתכונים`}

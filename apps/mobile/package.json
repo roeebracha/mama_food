@@ -12,7 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@expo-google-fonts/heebo": "^0.4.2",
+    "@expo-google-fonts/ibm-plex-sans-hebrew": "^0.4.1",
+    "@expo-google-fonts/playpen-sans-hebrew": "^0.4.1",
     "@mama/shared": "workspace:*",
     "@rn-primitives/portal": "^1.4.0",
     "@rn-primitives/slot": "^1.5.2",

@@ -115,7 +115,7 @@ export default function AddRecipeScreen() {
           disabled={busy}
           onPress={() => void pick(choice)}
         >
-          <Text className="font-heebo-bold text-xl">{choice.title}</Text>
+          <Text className="font-sans-bold text-xl">{choice.title}</Text>
           <Text className="text-muted-foreground mt-1">{choice.body}</Text>
         </Pressable>
       ))}

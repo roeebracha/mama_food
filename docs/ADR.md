@@ -556,6 +556,38 @@ The count uses index `extraction_jobs_user_created_idx` on `(user_id, created_at
 
 ---
 
+## ADR-023 — Design system v2: calm colors, playful shapes
+
+**Status:** Accepted for review. Supersedes ADR-021 (the kitchen design system on PR #30, not merged).
+
+**Numbering.** ADR-021 is the kitchen design system on PR #30 and ADR-022 is Sign in with Apple on PR #28. Neither is on `main` yet, so this record takes 023 to avoid a collision when they land.
+
+**Context.** The first theme (terracotta on cream, Heebo) read as generic and did not match where the product is going: a Home that is a category picker, a sign-in screen with a clear promise, and later an assistant and sharing. Roee redesigned the system in a Claude Design System artifact from five reference screens. This record brings its foundations into the app. Screens are not redesigned here.
+
+**Decision.**
+
+Colors are calm and carry no brand hue on large surfaces. `canvas` (warm off-white) is the page, `surface` (white) holds cards and inputs, and `ink` is text and the primary pill. The coral `brand` is reserved for one word in a headline, links (`brand-ink`) and small highlights. It is never a button fill. Each of the six starter categories owns a set of three colors: `cat-<id>` (squircle fill), `cat-<id>-soft` (badge and placeholder ground) and `cat-<id>-ink` (text on soft). Nothing else uses them. Dark mode uses the same names.
+
+`lib/design-tokens.ts` is the source in code. `global.css` holds the same colors as HSL channels for NativeWind, under two sets of names: the react-native-reusables names (`background`, `primary`, `muted`, `accent`…) point at design-system tokens, so vendored components keep working, and the design-system names (`canvas`, `surface`, `ink`, `line`, `brand`, `cat-*`…) are available as utilities. The design system calls the coral `accent`. In code it is `brand`, because `accent` is the reusables pressed and hover tint. `design-tokens.test.ts` fails if `global.css` drifts from the TypeScript values, and it checks every text pair the design system promises (4.5:1 for text, 3:1 for borders, rings and the coral headline word) in both themes.
+
+Type is two families. Playpen Sans Hebrew, a handwritten face, is used for headlines at 24px and above (`display`, `title1`, `title2`). IBM Plex Sans Hebrew is used for everything a cook must read precisely: body, labels, buttons, inputs, quantities and times. React Native picks a face by family name, so each weight is its own Tailwind family (`font-sans`, `font-sans-medium`, `font-sans-semibold`, `font-sans-bold`, `font-display`, `font-display-bold`, `font-display-semibold`). Seven faces load at startup from per-weight imports, so unused weights stay out of the bundle. The `Text` variants are the design-system scale. `body` (18/28) stays the default, and `caption` (15) is the floor. `cn` is configured so `tailwind-merge` knows that scale; without it, `text-body` reads as a color and removes `text-foreground`.
+
+Shapes are rounded. Buttons, chips and badges are pills. Cards and tiles use `rounded-tile` (28), squircles use `rounded-squircle` (22) and sheets use `rounded-sheet` (36). Every pressable is at least `h-touch` (48px).
+
+A recipe without a photo shows its first letter on its first category's soft color, which replaces the random swatches. Until categories store a color, the color is derived from the category id (`categoryColor`), so it is stable across sessions and devices.
+
+**Also considered.**
+
+- Rubik alone. It was the first pick in the design system and was rejected as looking machine-made. Heebo has the same problem.
+- Karantina or Secular One headlines over Plex. Both are louder. Playpen's handwriting ties the brand to the handwritten notes the app exists to rescue.
+- Renaming the reusables tokens to design-system names everywhere. That touches every vendored component and every future `npx @react-native-reusables/cli add`. Aliases cost a few lines of CSS.
+- Generating `global.css` from TypeScript at build time. That adds a build step to Metro for 40 colors. The sync test gives the same guarantee.
+- Storing a color on each category now. That needs a migration and an API change, and it belongs with the category editor.
+
+**Consequences.** Do not add a color, size or radius in a screen that is not a token; add it to `design-tokens.ts`, `global.css` and `tailwind.config.js` together. Do not set body text, buttons, inputs or a single letter in Playpen. Do not use `cat-*` colors outside categories. The floating tab bar, category tiles, search bar and the sign-in hero are the next pull requests, stacked on this one.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -580,3 +612,4 @@ The count uses index `extraction_jobs_user_created_idx` on `(user_id, created_at
 | 018 | Local development uses email sign-in; the dev button only appears for a local or private LAN URL in a dev build; phone mode does not edit `.env.local` |
 | 019 | Recipe images are JPEG up to 5 MiB; extraction jobs are written only by the service role |
 | 020 | Model call aborts at 90 seconds; a dead function still fails on read after 3 minutes; 10 jobs per hour per user |
+| 023 | Design system v2: calm palette, category colors, Playpen headlines over IBM Plex Sans Hebrew; tokens in `design-tokens.ts`, mirrored and tested in `global.css` |

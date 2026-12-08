@@ -6,13 +6,16 @@ enforceRtl();
 
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { LibraryProvider } from "@/components/library-provider";
+import { fonts } from "@/lib/design-tokens";
 import { NAV_THEME } from "@/lib/theme";
 import { PortalHost } from "@rn-primitives/portal";
-import {
-  Heebo_400Regular,
-  Heebo_500Medium,
-  Heebo_700Bold,
-} from "@expo-google-fonts/heebo";
+import { IBMPlexSansHebrew_400Regular } from "@expo-google-fonts/ibm-plex-sans-hebrew/400Regular";
+import { IBMPlexSansHebrew_500Medium } from "@expo-google-fonts/ibm-plex-sans-hebrew/500Medium";
+import { IBMPlexSansHebrew_600SemiBold } from "@expo-google-fonts/ibm-plex-sans-hebrew/600SemiBold";
+import { IBMPlexSansHebrew_700Bold } from "@expo-google-fonts/ibm-plex-sans-hebrew/700Bold";
+import { PlaypenSansHebrew_600SemiBold } from "@expo-google-fonts/playpen-sans-hebrew/600SemiBold";
+import { PlaypenSansHebrew_700Bold } from "@expo-google-fonts/playpen-sans-hebrew/700Bold";
+import { PlaypenSansHebrew_800ExtraBold } from "@expo-google-fonts/playpen-sans-hebrew/800ExtraBold";
 import { useFonts } from "expo-font";
 import { Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -27,9 +30,13 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    Heebo_400Regular,
-    Heebo_500Medium,
-    Heebo_700Bold,
+    IBMPlexSansHebrew_400Regular,
+    IBMPlexSansHebrew_500Medium,
+    IBMPlexSansHebrew_600SemiBold,
+    IBMPlexSansHebrew_700Bold,
+    PlaypenSansHebrew_600SemiBold,
+    PlaypenSansHebrew_700Bold,
+    PlaypenSansHebrew_800ExtraBold,
   });
 
   useEffect(() => {
@@ -60,7 +67,7 @@ function AuthenticatedStack() {
   return (
     <Stack
       screenOptions={{
-        headerTitleStyle: { fontFamily: "Heebo_700Bold" },
+        headerTitleStyle: { fontFamily: fonts.sansSemibold, fontSize: 20 },
         headerBackButtonDisplayMode: "minimal",
       }}
     >
