@@ -22,17 +22,23 @@ export default (): ExpoConfig => {
   const schemes = ["mama", ...googleSchemes()];
   const bundleIdentifier = process.env.IOS_BUNDLE_IDENTIFIER;
   const androidPackage = process.env.ANDROID_PACKAGE;
+  const apple = process.env.EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED === "true";
   return {
     ...base,
     scheme: schemes.length === 1 ? "mama" : schemes,
     ios: {
       ...base.ios,
       ...(bundleIdentifier ? { bundleIdentifier } : {}),
+      ...(apple ? { usesAppleSignIn: true } : {}),
     },
     android: {
       ...base.android,
       ...(androidPackage ? { package: androidPackage } : {}),
     },
-    plugins: [...(base.plugins ?? []), ["expo-web-browser", { experimentalLauncherActivity: false }]],
+    plugins: [
+      ...(base.plugins ?? []),
+      ["expo-web-browser", { experimentalLauncherActivity: false }],
+      ...(apple ? ["expo-apple-authentication"] : []),
+    ],
   } as ExpoConfig;
 };

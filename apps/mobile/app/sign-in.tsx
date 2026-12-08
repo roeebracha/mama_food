@@ -2,6 +2,7 @@ import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Wash } from "@/components/wash";
 import { Text } from "@/components/ui/text";
+import { appleAuthConfigured } from "@/lib/auth/apple";
 import { supabasePublicConfig } from "@/lib/auth/client";
 import { isDevLoginEnabled } from "@/lib/auth/dev-login";
 import { googleAuthConfigured } from "@/lib/auth/google";
@@ -22,7 +23,7 @@ import { Image, Platform, ScrollView, View } from "react-native";
 const LOCKUP_SIZE = { width: 220, height: 251 } as const;
 
 export default function SignInScreen() {
-  const { status, signIn, signInDev } = useAuth();
+  const { status, signIn, signInApple, signInDev } = useAuth();
   const { colorScheme } = useColorScheme();
   const [error, setError] = useState<string | null>(() =>
     peekSignedOutReason() === "expired" ? SESSION_EXPIRED_MESSAGE : null,
@@ -30,7 +31,8 @@ export default function SignInScreen() {
   const [busy, setBusy] = useState(false);
   const supabaseReady = status !== "unconfigured" && Boolean(supabasePublicConfig());
   const googleReady = googleAuthConfigured();
-  const ready = supabaseReady && googleReady;
+  const appleReady = appleAuthConfigured();
+  const ready = supabaseReady && (googleReady || appleReady);
 
   function beginAttempt(): void {
     clearSignedOutReason();
@@ -65,7 +67,27 @@ export default function SignInScreen() {
         </View>
         <View className="flex-1" />
         <View className="gap-3">
-          {ready ? (
+          {appleReady && supabaseReady ? (
+            <Button
+              className="w-full"
+              disabled={busy}
+              onPress={() => {
+                beginAttempt();
+                void signInApple()
+                  .catch((error: unknown) => {
+                    const message = reportSignInFailure(error, "apple");
+                    if (message) {
+                      setError(message);
+                    }
+                  })
+                  .finally(() => setBusy(false));
+              }}
+              size="lg"
+            >
+              <Text>המשך עם Apple</Text>
+            </Button>
+          ) : null}
+          {googleReady && supabaseReady ? (
             <Button
               className="w-full"
               disabled={busy}

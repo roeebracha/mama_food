@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  APPLE_SIGN_IN_FAILURE_MESSAGE,
   DEV_SIGN_IN_FAILURE_MESSAGE,
   GOOGLE_SIGN_IN_FAILURE_MESSAGE,
   missingSignInConfigMessage,
@@ -21,12 +22,17 @@ describe("sign-in failure", () => {
       GOOGLE_SIGN_IN_FAILURE_MESSAGE,
     );
     expect(reportSignInFailure(new Error("google-sign-in-cancelled"), "google", warn)).toBeNull();
+    expect(reportSignInFailure(new Error("apple-sign-in-cancelled"), "apple", warn)).toBeNull();
+    expect(reportSignInFailure(new Error("apple-sign-in-failed"), "apple", warn)).toBe(
+      APPLE_SIGN_IN_FAILURE_MESSAGE,
+    );
     expect(reportSignInFailure(new Error("dev-login-disabled"), "dev", warn)).toBe(
       DEV_SIGN_IN_FAILURE_MESSAGE,
     );
     expect(warn).toHaveBeenNthCalledWith(1, "sign-in failed: nonce-missing");
     expect(warn).toHaveBeenNthCalledWith(2, "sign-in failed: nonce-mismatch");
-    expect(warn).toHaveBeenNthCalledWith(3, "sign-in failed: dev-login-disabled");
+    expect(warn).toHaveBeenNthCalledWith(3, "sign-in failed: apple-sign-in-failed");
+    expect(warn).toHaveBeenNthCalledWith(4, "sign-in failed: dev-login-disabled");
   });
 
   it("does not log a token or a raw nonce", () => {

@@ -556,6 +556,30 @@ The count uses index `extraction_jobs_user_created_idx` on `(user_id, created_at
 
 ---
 
+## ADR-022 — Sign in with Apple, hidden until configured
+
+**Status:** Accepted.
+
+**Context.** ADR-012 shipped Google only and left a provider port for Apple, because App Store Review Guideline 4.8 can require an equivalent login next to a third-party provider before a public iOS release. The owner does not have the Apple key, the App ID capability, or the Supabase provider row yet. A button that opens the Apple sheet and then fails is worse than no button. Android has no native Sign in with Apple in this app.
+
+**Decision.** `createAppleIdTokenProvider` is a second `IdTokenProvider`, same as Google. It calls `expo-apple-authentication` `signInAsync` with the SHA-256 hex nonce. Apple's native request stores that string on the identity token. It does not hash again. `establishSession` still requires the token's nonce claim to equal that hash, and `signInWithIdToken` still receives the raw nonce with `provider: "apple"`.
+
+The button is rendered only when `Platform.OS` is `ios` and `EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED` is the string `true`. Any other value, including empty, hides it. The same flag adds `usesAppleSignIn` and the `expo-apple-authentication` config plugin at build time. Turning the flag on without rebuilding the iOS binary does not add the entitlement.
+
+The label is the shared `Button` with the Hebrew sentence "התחברות עם Apple", placed above Google. The system Apple button follows the phone language, and this app does not.
+
+**Also considered.**
+
+- Shipping the button on every iOS build now. It matches the store rule and fails until Apple Developer and Supabase are filled in.
+- The system `AppleAuthenticationButton`. It is the HIG control, and on a phone set to English it renders English. The rest of the screen would still be Hebrew.
+- Android Sign in with Apple through a browser and a Services ID. That is a second redirect story. Guideline 4.8 is an iOS rule. Android keeps Google.
+
+**Numbering.** This record was written as ADR-020 while the extraction pull requests were open. They merged first and took 019 and 020. ADR-023 (design system v2) reserved 022 for this record and refers to 021 as the closed kitchen design system, so this is 022. Do not renumber.
+
+**Consequences.** Do not commit an Apple key, a Services ID secret, or a `.p8`. Native Sign in with Apple uses the app's bundle id as the audience. A Services ID and a signing key are required only if a later web or Android flow uses Supabase's OAuth redirect. The Supabase Apple provider's Client IDs list must include the iOS bundle id before the button can succeed. Skip nonce check stays off. Account deletion is still the API path from ADR-014. This record does not add it.
+
+---
+
 ## ADR-023 — Design system v2: calm colors, playful shapes
 
 **Status:** Accepted for review. Supersedes ADR-021 (the kitchen design system on PR #30, not merged).
@@ -603,7 +627,7 @@ A recipe without a photo shows its first letter on its first category's soft col
 | 009 | Secrets in the environment; the client never calls a model |
 | 010 | Categories are user-owned; the six names are a signup seed, not a system list |
 | 011 | Cook mode is deferred; the large-type design is parked on #6 |
-| 012 | Google sign-in only for now; the hashed nonce goes on the OAuth request; the auth port can add Apple before a public iOS release |
+| 012 | Google sign-in; the hashed nonce goes on the OAuth request; Apple is a second provider (ADR-022) |
 | 013 | Profile row from an auth trigger; users may update only display_name; starter categories from the API |
 | 014 | The API queries Postgres with the user JWT; the service role deletes the auth user and writes extraction jobs |
 | 015 | Recipe photos are a private bucket at `users/{uid}/...`; the API mints signed URLs |
@@ -612,4 +636,5 @@ A recipe without a photo shows its first letter on its first category's soft col
 | 018 | Local development uses email sign-in; the dev button only appears for a local or private LAN URL in a dev build; phone mode does not edit `.env.local` |
 | 019 | Recipe images are JPEG up to 5 MiB; extraction jobs are written only by the service role |
 | 020 | Model call aborts at 90 seconds; a dead function still fails on read after 3 minutes; 10 jobs per hour per user |
+| 022 | Sign in with Apple on iOS only, hidden until `EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED=true` |
 | 023 | Design system v2: calm palette, category colors, Playpen headlines over IBM Plex Sans Hebrew; tokens in `design-tokens.ts`, mirrored and tested in `global.css` |
