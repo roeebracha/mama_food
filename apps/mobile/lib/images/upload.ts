@@ -5,30 +5,42 @@ export const IMAGE_JPEG_QUALITY = 0.7;
 
 type UploadTicket = { path: string; signedUrl: string; token: string };
 
+// Quarter turns clockwise, chosen on the preview screen. A photo that reaches
+// the model sideways or upside down comes back as an invented recipe.
+export type QuarterTurns = 0 | 1 | 2 | 3;
+
+export function nextQuarterTurn(turns: QuarterTurns): QuarterTurns {
+  return ((turns + 1) % 4) as QuarterTurns;
+}
+
+type ManipulateAction = { rotate: number } | { resize: { width: number } };
+
+type Manipulate = (
+  uri: string,
+  actions: ManipulateAction[],
+  options: { compress: number; format: "jpeg" },
+) => Promise<{ uri: string }>;
+
 export async function compressForUpload(
   uri: string,
-  manipulate: (
-    uri: string,
-    actions: { resize: { width: number } }[],
-    options: { compress: number; format: "jpeg" },
-  ) => Promise<{ uri: string }> = defaultManipulate,
+  options: { quarterTurns?: QuarterTurns; manipulate?: Manipulate } = {},
 ): Promise<string> {
-  const result = await manipulate(
-    uri,
-    [{ resize: { width: IMAGE_MAX_WIDTH } }],
-    { compress: IMAGE_JPEG_QUALITY, format: "jpeg" },
-  );
+  const quarterTurns = options.quarterTurns ?? 0;
+  const actions: ManipulateAction[] = [
+    ...(quarterTurns === 0 ? [] : [{ rotate: quarterTurns * 90 }]),
+    { resize: { width: IMAGE_MAX_WIDTH } },
+  ];
+  const result = await (options.manipulate ?? defaultManipulate)(uri, actions, {
+    compress: IMAGE_JPEG_QUALITY,
+    format: "jpeg",
+  });
   return result.uri;
 }
 
-async function defaultManipulate(
-  uri: string,
-  actions: { resize: { width: number } }[],
-  options: { compress: number; format: "jpeg" },
-): Promise<{ uri: string }> {
+const defaultManipulate: Manipulate = async (uri, actions, options) => {
   const { manipulateAsync, SaveFormat } = await import("expo-image-manipulator");
   return manipulateAsync(uri, actions, { compress: options.compress, format: SaveFormat.JPEG });
-}
+};
 
 export async function requestUpload(token: string): Promise<UploadTicket> {
   return apiJson<UploadTicket>("/v1/uploads", token, { method: "POST" });

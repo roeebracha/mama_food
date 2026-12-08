@@ -1,12 +1,5 @@
-import { useLibrary } from "@/components/library-provider";
 import { Text } from "@/components/ui/text";
-import { apiBaseUrl } from "@/lib/api/library";
-import { runWithLiveSession } from "@/lib/auth/live-session";
-import { SESSION_EXPIRED_MESSAGE } from "@/lib/auth/sign-in-failure";
-import { extractionService } from "@/lib/extraction/service";
 import { addPhotoErrorMessage } from "@/lib/extraction/start-error";
-import { compressForUpload, uploadJpeg } from "@/lib/images/upload";
-import { createId } from "@/lib/ids";
 import type { ExtractableSourceType } from "@mama/shared";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
@@ -43,7 +36,6 @@ const choices: Choice[] = [
 
 export default function AddRecipeScreen() {
   const router = useRouter();
-  const { rememberPreview } = useLibrary();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -77,24 +69,10 @@ export default function AddRecipeScreen() {
       if (!asset) {
         return;
       }
-      const imageId = createId("img");
-      const compressedUri = await compressForUpload(asset.uri);
-      let path = `users/local/${imageId}.jpg`;
-      if (apiBaseUrl()) {
-        const bytes = await (await fetch(compressedUri)).arrayBuffer();
-        const uploaded = await runWithLiveSession((token) => uploadJpeg({ token, bytes }));
-        if (!uploaded) {
-          setError(SESSION_EXPIRED_MESSAGE);
-          return;
-        }
-        path = uploaded;
-      }
-      rememberPreview(path, compressedUri);
-      const job = await extractionService.start({
-        sourceType: choice.sourceType,
-        imageRefs: [{ id: imageId, path }],
+      router.push({
+        pathname: "/add/preview",
+        params: { uri: asset.uri, sourceType: choice.sourceType },
       });
-      router.push({ pathname: "/add/processing", params: { jobId: job.id } });
     } catch (error: unknown) {
       setError(addPhotoErrorMessage(error));
     } finally {
