@@ -15,6 +15,7 @@
     "nativewind-env.d.ts",
     "lib/auth/node-crypto.d.ts",
     "lib/node-fs.d.ts",
+    "lib/image-modules.d.ts",
     "lib/auth/google-scheme.d.cts"
   ]
 }
