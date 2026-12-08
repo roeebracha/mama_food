@@ -2,6 +2,8 @@ import appIcon from "@/assets/images/mama-app-icon.png";
 import { useAuth } from "@/components/auth-provider";
 import { Mama } from "@/components/mama";
 import { useMamaStage } from "@/components/mama-provider";
+import { Text } from "@/components/ui/text";
+import { REACTION_TTL_MS, reactionExpired } from "@/lib/mama-director";
 import { mamaAiHref } from "@/lib/mama-chat";
 import type { MamaPose } from "@/lib/mama-poses";
 import {
@@ -18,9 +20,11 @@ import {
 } from "@/lib/mama-stage";
 import { useRouter, useSegments } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
+  FadeIn,
+  FadeOut,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -33,6 +37,12 @@ type Target = { mode: "off" } | { mode: "dock" | "hero"; rect: MamaRect; pose: M
 
 const FLIGHT = { duration: MAMA_FLIGHT_MS, easing: Easing.out(Easing.cubic) };
 const FADE_MS = 160;
+/** A reaction that plays once ends on its own; this only guards against a lost finish event. */
+const REACTION_MAX_MS = 4000;
+/** With Reduce Motion the reaction is a still frame, held this long. */
+const REACTION_STILL_MS = 1800;
+/** Space between the dock and what Mama says. */
+const LINE_GAP = 8;
 
 /**
  * The one Mama on screen (ADR-025). She rests in a round dock at the end corner (the
@@ -50,7 +60,8 @@ export function MamaStage() {
 }
 
 function Stage() {
-  const { scene, tabBarHeight } = useMamaStage();
+  const { scene, tabBarHeight, reaction, finishReaction } = useMamaStage();
+  const [lineWidth, setLineWidth] = useState(0);
   const segments = useSegments();
   const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardVisible();
@@ -140,7 +151,38 @@ function Stage() {
   });
 
   const docked = target.mode === "dock";
-  const pose = target.mode === "off" ? "idle" : target.pose;
+  // Reactions play only in the dock. A hero or a hidden screen keeps its own pose.
+  const playing = docked ? reaction : null;
+  const pose = playing ? playing.pose : target.mode === "off" ? "idle" : target.pose;
+
+  useEffect(() => {
+    if (!reaction) {
+      return;
+    }
+    if (docked && reactionExpired(reaction, Date.now())) {
+      finishReaction(reaction.id);
+      return;
+    }
+    const wait = docked ? (reduceMotion ? REACTION_STILL_MS : REACTION_MAX_MS) : REACTION_TTL_MS;
+    const timer = setTimeout(() => finishReaction(reaction.id), wait);
+    return () => clearTimeout(timer);
+  }, [reaction, docked, reduceMotion, finishReaction]);
+
+  const playingLine = playing?.line;
+  useEffect(() => {
+    if (playingLine) {
+      AccessibilityInfo.announceForAccessibility(playingLine);
+    }
+  }, [playingLine]);
+
+  // What Mama says sits beside the dock, toward the middle of the screen, moved like the box.
+  const lineOffset =
+    playing && target.mode === "dock" && frame
+      ? {
+          x: target.rect.x + target.rect.size + LINE_GAP + lineWidth / 2 - frame.width / 2,
+          y: target.rect.y + target.rect.size / 2 - frame.height / 2,
+        }
+      : null;
 
   return (
     <View
@@ -162,7 +204,11 @@ function Stage() {
             <Animated.Image accessibilityIgnoresInvertColors source={appIcon} style={[styles.fill, discStyle]} />
           ) : (
             <Animated.View style={[styles.art, artStyle]}>
-              <Mama pose={pose} size={MAMA_ART_SIZE} />
+              <Mama
+                onAnimationFinish={playing ? () => finishReaction(playing.id) : undefined}
+                pose={pose}
+                size={MAMA_ART_SIZE}
+              />
             </Animated.View>
           )}
         </Animated.View>
@@ -176,6 +222,24 @@ function Stage() {
           style={StyleSheet.absoluteFill}
         />
       </Animated.View>
+      {playing && lineOffset ? (
+        <Animated.View
+          key={playing.id}
+          accessibilityElementsHidden
+          className="bg-card border-border rounded-full border px-4 py-2 shadow-sm shadow-black/10"
+          entering={FadeIn.duration(FADE_MS)}
+          exiting={FadeOut.duration(FADE_MS)}
+          importantForAccessibility="no-hide-descendants"
+          onLayout={(event) => setLineWidth(event.nativeEvent.layout.width)}
+          pointerEvents="none"
+          style={[
+            styles.line,
+            { opacity: lineWidth > 0 ? 1 : 0, transform: [{ translateX: lineOffset.x }, { translateY: lineOffset.y }] },
+          ]}
+        >
+          <Text variant="label">{playing.line}</Text>
+        </Animated.View>
+      ) : null}
     </View>
   );
 }
@@ -218,6 +282,8 @@ function useKeyboardVisible(): boolean {
 const styles = StyleSheet.create({
   // Centred, so the box moves by transform only: transforms are physical in RTL on native and web alike.
   stage: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" },
+  // Absolute, with no insets: centred by the stage like the box, but out of its flow.
+  line: { position: "absolute" },
   box: { shadowColor: "black", shadowOffset: { width: 0, height: 4 }, shadowRadius: 10 },
   clip: { flex: 1, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   art: { width: MAMA_ART_SIZE, height: MAMA_ART_SIZE },

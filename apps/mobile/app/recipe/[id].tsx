@@ -1,4 +1,5 @@
 import { useLibrary, useRecipe } from "@/components/library-provider";
+import { useMamaReact } from "@/components/mama-provider";
 import { Text } from "@/components/ui/text";
 import { apiBaseUrl, apiJson } from "@/lib/api/library";
 import { runWithLiveSession } from "@/lib/auth/live-session";
@@ -25,6 +26,14 @@ export default function RecipeScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const { categories, previewFor } = useLibrary();
   const recipe = useRecipe(recipeId(params.id));
+  const react = useMamaReact();
+  const openedId = recipe?.id;
+
+  useEffect(() => {
+    if (openedId) {
+      react({ type: "recipe.opened", recipeId: openedId });
+    }
+  }, [openedId, react]);
 
   if (!recipe) {
     return (
