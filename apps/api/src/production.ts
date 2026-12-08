@@ -4,6 +4,7 @@ import { waitUntil } from "@vercel/functions";
 import { createApp } from "./app";
 import { callGatewayModel } from "./extraction/gateway";
 import { runScheduledExtraction } from "./extraction/worker";
+import { runSearchAgent } from "./search/agent";
 import { createServiceRoleDeleter, createSupabaseStore, readRecipeImage } from "./supabase-store";
 import type { Caller } from "./store";
 
@@ -42,7 +43,11 @@ export function retainBackgroundWork(
 
 export function createProductionApp() {
   const store = createSupabaseStore(createServiceRoleDeleter());
+  const searchModel = process.env.SEARCH_AGENT_MODEL?.trim();
   return createApp(store, verify, {
+    ...(searchModel
+      ? { search: (caller: Caller, query: string) => runSearchAgent(store, caller, query, { modelId: searchModel }) }
+      : {}),
     schedule(caller, job) {
       const task = runScheduledExtraction({
         store,

@@ -618,6 +618,33 @@ A recipe without a photo shows its first letter on its first category's soft col
 
 ---
 
+## ADR-024 — A search agent with two tools, on the server
+
+**Status:** Accepted.
+
+**Context.** A cook wants to ask "what can I make with eggs and tomatoes" and get an answer from their own saved recipes first, then new ideas. Keyword search on the phone (`filter-recipes.ts`) cannot rank recipes by what is missing, and it cannot find anything new. The owner asked for an agent built on an OpenAI or Google SDK with tools.
+
+**Decision.** `POST /v1/search` takes `{ query }` and returns `{ result: { answer, savedRecipes, webRecipes } }` (`searchResultSchema` in `packages/shared`). It runs a `ToolLoopAgent` from the AI SDK already in `apps/api`, through AI Gateway, on the model in `SEARCH_AGENT_MODEL` (for example `openai/gpt-5-mini` or `google/gemini-3.5-flash`). An empty value turns the route off with 503. The agent has two tools:
+
+- `findSavedRecipes({ ingredients, maxMissing? })` reads the cook's recipes with their JWT, so RLS scopes it, and ranks them with `matchSavedRecipes`: fewest missing ingredients first. Matching is whole Hebrew words after a small stem (niqqud, final letters, doubled yod or vav, plural `ים`/`ות`, trailing `ה`/`י`). "ביצה" meets "ביצים", and "שמן" does not meet "שמנת". Salt, pepper, water, oil, and sugar are not counted as missing. The model chooses which ingredients to pass. The code decides what matched.
+- `searchWebRecipes` is the gateway's hosted Perplexity search, limited to six Hebrew results from Israel at 512 tokens a page. It needs no new key.
+
+The cards come from tool results, not from the model's text. A recipe id or a URL in `savedRecipes` or `webRecipes` was returned by a tool, and a web URL must be `http(s)`. `answer` is two to four Hebrew sentences. The run stops after 4 steps, 600 output tokens, or 45 seconds. A failure is logged and the cook sees `החיפוש לא הצליח הפעם. נסו שוב.` with a 502. Each run logs one line, `search agent run`, with the model, duration, step count, tool names, and tokens. It does not log the query or the user id.
+
+**Why this SDK.** The OpenAI Agents SDK and Google ADK each tie the server to one provider and need that provider's key next to `AI_GATEWAY_API_KEY`. The AI SDK is already a dependency, its agent is a loop with typed tools, and the gateway lets an OpenAI or a Google model run the same code. Switching models is an env change.
+
+**Why a request and not a job.** Extraction is a job (ADR-006) because a photo can take 20 seconds and the screen can show the queue. A search is a question the cook waits for, it reads no image, and the cap of 4 steps keeps it well under the 180-second function limit. A job row per search would be a table with nothing to show.
+
+**Also considered.**
+
+- Ranking saved recipes in the model. It would read the whole library on every search, cost tokens per recipe, and could invent an id. The matcher is pure and tested.
+- Embeddings for ingredient similarity. Better on synonyms ("עגבניות שרי" and "עגבניות"), but it needs a vector column and a backfill. The model already passes short names, and whole-word matching covers that.
+- A custom web tool over a search API. Another key and another vendor for the same result.
+
+**Consequences.** Web pages are untrusted text inside the model's context. The only other tool reads the same cook's recipes and writes nothing, so an injected instruction cannot change data or reach another user. Do not add a tool that writes (save a recipe, delete) to this agent without a confirmation step from the cook. There is no per-user cap on searches yet. Add one, like ADR-020, before the route is open beyond testers. The phone opens web results as links. Importing a web recipe is a later decision.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -644,3 +671,4 @@ A recipe without a photo shows its first letter on its first category's soft col
 | 020 | Model call aborts at 90 seconds; a dead function still fails on read after 3 minutes; 10 jobs per hour per user |
 | 022 | Sign in with Apple on iOS only, hidden until `EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED=true` |
 | 023 | Design system v2: calm palette, category colors, Playpen headlines over IBM Plex Sans Hebrew; tokens in `design-tokens.ts`, mirrored and tested in `global.css` |
+| 024 | Search agent on the server: AI SDK `ToolLoopAgent` through AI Gateway on `SEARCH_AGENT_MODEL`; tools search saved recipes by ingredients and the web; cards come from tool results |

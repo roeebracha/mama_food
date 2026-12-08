@@ -1,8 +1,9 @@
 import { recipeSchema, type Recipe } from "@mama/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createApp } from "./app";
 import { RATE_LIMIT_MESSAGE } from "./extraction/messages";
+import { SEARCH_FAILED_MESSAGE } from "./search/messages";
 import { createMemoryStore } from "./memory-store";
 import type { Caller } from "./store";
 
@@ -267,5 +268,49 @@ describe("api handlers", () => {
     expect(await store.countRecentJobs({ userId: "user-a", jwt: "token-a" }, "2020-01-01T00:00:00.000Z")).toBe(
       0,
     );
+  });
+});
+
+describe("search route", () => {
+  const post = (body: unknown) => ({
+    method: "POST",
+    headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  it("answers 503 when no search model is configured", async () => {
+    const app = createApp(createMemoryStore(), verify);
+    const response = await app.request("/v1/search", post({ query: "מה לבשל?" }));
+    expect(response.status).toBe(503);
+  });
+
+  it("rejects an empty query before calling the agent", async () => {
+    const search = vi.fn();
+    const app = createApp(createMemoryStore(), verify, { search });
+    const response = await app.request("/v1/search", post({ query: "   " }));
+    expect(response.status).toBe(400);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("passes the caller and the trimmed query to the agent", async () => {
+    const result = { answer: "יש לך שקשוקה.", savedRecipes: [], webRecipes: [] };
+    const search = vi.fn().mockResolvedValue(result);
+    const app = createApp(createMemoryStore(), verify, { search });
+    const response = await app.request("/v1/search", post({ query: " ביצים " }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ result });
+    expect(search).toHaveBeenCalledWith({ userId: "user-a", jwt: "token-a" }, "ביצים");
+  });
+
+  it("hides the provider error behind one Hebrew sentence", async () => {
+    const logError = vi.fn();
+    const app = createApp(createMemoryStore(), verify, {
+      search: () => Promise.reject(new Error("gateway 500: secret detail")),
+      logError,
+    });
+    const response = await app.request("/v1/search", post({ query: "מה לבשל?" }));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: SEARCH_FAILED_MESSAGE });
+    expect(logError).toHaveBeenCalledOnce();
   });
 });
