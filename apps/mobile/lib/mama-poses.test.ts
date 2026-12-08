@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { mamaLoops, mamaPoses, mamaPoster } from "./mama-poses";
+import { mamaLoops, mamaPlaysOnce, mamaPoses, mamaPoster } from "./mama-poses";
 
 describe("mama poses", () => {
-  it("loops the poses the app uses unless a screen overrides it", () => {
+  it("loops every pose except the reactions, unless a screen overrides it", () => {
     for (const pose of mamaPoses) {
-      expect(mamaLoops(pose)).toBe(true);
+      expect(mamaLoops(pose)).toBe(!mamaPlaysOnce(pose));
       expect(mamaLoops(pose, false)).toBe(false);
+      expect(mamaLoops(pose, true)).toBe(true);
     }
+    expect(mamaPoses.filter(mamaPlaysOnce)).toEqual(["chefs-kiss", "thumbs", "celebrate"]);
   });
 
   it("has a still frame for every pose", () => {

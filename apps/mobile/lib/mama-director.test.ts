@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  direct,
+  finishReaction,
+  initialDirectorState,
+  REACTION_COOLDOWN_MS,
+  REACTION_LINES,
+  REACTION_TTL_MS,
+  reactionExpired,
+  type DirectorState,
+} from "./mama-director";
+
+const opened = (recipeId: string) => ({ type: "recipe.opened", recipeId }) as const;
+const saved = (recipeId: string, firstRecipe = false) => ({ type: "recipe.saved", recipeId, firstRecipe }) as const;
+
+describe("recipe.opened", () => {
+  it("blows a chef's kiss the first time a recipe opens", () => {
+    const state = direct(initialDirectorState, opened("r1"), 1000);
+    expect(state.reaction).toMatchObject({ pose: "chefs-kiss", line: REACTION_LINES.opened, at: 1000 });
+  });
+
+  it("reacts once per recipe in a session", () => {
+    let state = direct(initialDirectorState, opened("r1"), 0);
+    state = finishReaction(state, state.reaction!.id);
+    state = direct(state, opened("r1"), REACTION_COOLDOWN_MS * 10);
+    expect(state.reaction).toBeNull();
+  });
+
+  it("stays quiet during the cooldown, and a recipe opened then stays quiet later", () => {
+    let state = direct(initialDirectorState, opened("r1"), 0);
+    state = finishReaction(state, state.reaction!.id);
+    state = direct(state, opened("r2"), REACTION_COOLDOWN_MS - 1);
+    expect(state.reaction).toBeNull();
+    // r2 was opened while she cooled down; it still counts as seen, so she will not
+    // celebrate it later out of nowhere.
+    state = direct(state, opened("r2"), REACTION_COOLDOWN_MS * 3);
+    expect(state.reaction).toBeNull();
+    state = direct(state, opened("r3"), REACTION_COOLDOWN_MS * 3);
+    expect(state.reaction?.pose).toBe("chefs-kiss");
+  });
+});
+
+describe("recipe.saved", () => {
+  it("gives a thumbs up for a routine save", () => {
+    expect(direct(initialDirectorState, saved("r1"), 0).reaction).toMatchObject({ pose: "thumbs", line: REACTION_LINES.saved });
+  });
+
+  it("celebrates the first recipe in the library", () => {
+    expect(direct(initialDirectorState, saved("r1", true), 0).reaction).toMatchObject({
+      pose: "celebrate",
+      line: REACTION_LINES.firstRecipe,
+    });
+  });
+
+  it("confirms a save even during a cooldown, and the recipe it opens next stays quiet", () => {
+    let state = direct(initialDirectorState, opened("r1"), 0);
+    state = direct(state, saved("r2"), 10);
+    expect(state.reaction?.pose).toBe("thumbs");
+    state = finishReaction(state, state.reaction!.id);
+    // Review saves, then opens the saved recipe: no chef's kiss on top of the thumbs.
+    state = direct(state, opened("r2"), 20);
+    expect(state.reaction).toBeNull();
+  });
+});
+
+describe("finishReaction", () => {
+  it("clears only the reaction that finished", () => {
+    const state: DirectorState = direct(initialDirectorState, saved("r1"), 0);
+    const id = state.reaction!.id;
+    expect(finishReaction(state, id + 1)).toBe(state);
+    expect(finishReaction(state, id).reaction).toBeNull();
+  });
+});
+
+describe("reactionExpired", () => {
+  it("drops a reaction Mama could not play in time", () => {
+    const { reaction } = direct(initialDirectorState, saved("r1"), 1000);
+    expect(reactionExpired(reaction!, 1000 + REACTION_TTL_MS)).toBe(false);
+    expect(reactionExpired(reaction!, 1001 + REACTION_TTL_MS)).toBe(true);
+  });
+});

@@ -1,9 +1,12 @@
+import celebrate from "@/assets/mama/mama-celebrate.json";
+import chefsKiss from "@/assets/mama/mama-chefs-kiss.json";
 import confused from "@/assets/mama/mama-confused.json";
 import idle from "@/assets/mama/mama-idle.json";
 import read from "@/assets/mama/mama-read.json";
 import search from "@/assets/mama/mama-search.json";
 import sleep from "@/assets/mama/mama-sleep.json";
 import stir from "@/assets/mama/mama-stir.json";
+import thumbs from "@/assets/mama/mama-thumbs.json";
 import { MAMA_DELAY_MS, mamaLoops, mamaPoster, type MamaPose } from "@/lib/mama-poses";
 import LottieView, { type AnimationObject } from "lottie-react-native";
 import { useEffect, useState } from "react";
@@ -16,6 +19,9 @@ const SOURCES: Record<MamaPose, AnimationObject> = {
   confused: confused as AnimationObject,
   sleep: sleep as AnimationObject,
   search: search as AnimationObject,
+  "chefs-kiss": chefsKiss as AnimationObject,
+  thumbs: thumbs as AnimationObject,
+  celebrate: celebrate as AnimationObject,
 };
 
 export type MamaProps = {
@@ -29,10 +35,12 @@ export type MamaProps = {
   /** Only when there is no caption beside her; otherwise she is decorative. */
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  /** Called when a pose that plays once reaches its end (not when it is cut short). */
+  onAnimationFinish?: () => void;
 };
 
 /** Mama, the app's grandmother, playing one pose (ADR-023, design/README.md). */
-export function Mama({ pose, size = 160, loop, delayMs = 0, accessibilityLabel, style }: MamaProps) {
+export function Mama({ pose, size = 160, loop, delayMs = 0, accessibilityLabel, style, onAnimationFinish }: MamaProps) {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [visible, setVisible] = useState(delayMs === 0);
 
@@ -68,6 +76,11 @@ export function Mama({ pose, size = 160, loop, delayMs = 0, accessibilityLabel, 
         key={pose}
         autoPlay={!reduceMotion}
         loop={loops && !reduceMotion}
+        onAnimationFinish={(isCancelled) => {
+          if (!isCancelled) {
+            onAnimationFinish?.();
+          }
+        }}
         progress={reduceMotion ? mamaPoster(pose) : undefined}
         resizeMode="contain"
         source={SOURCES[pose]}

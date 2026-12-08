@@ -1,5 +1,5 @@
 import { useLibrary } from "@/components/library-provider";
-import { useMamaScene } from "@/components/mama-provider";
+import { useMamaReact, useMamaScene } from "@/components/mama-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -20,7 +20,8 @@ export default function ReviewRecipeScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ jobId: string }>();
   const jobId = Array.isArray(params.jobId) ? params.jobId[0] : params.jobId;
-  const { categories, addRecipe, previewFor } = useLibrary();
+  const { categories, recipes, addRecipe, previewFor } = useLibrary();
+  const react = useMamaReact();
   const [form, setForm] = useState<ReviewForm | null>(null);
   const [error, setError] = useState<string | null>(null);
   useMamaScene({ placement: "hidden" });
@@ -66,11 +67,13 @@ export default function ReviewRecipeScreen() {
       setError(result.error);
       return;
     }
+    const firstRecipe = recipes.length === 0;
     void addRecipe(result.recipe).then((saved) => {
       if (!saved) {
         setError("לא הצלחנו לשמור. נסו שוב.");
         return;
       }
+      react({ type: "recipe.saved", recipeId: saved.id, firstRecipe });
       router.replace({ pathname: "/recipe/[id]", params: { id: saved.id } });
     });
   }
