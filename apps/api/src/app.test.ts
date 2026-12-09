@@ -164,6 +164,64 @@ describe("api handlers", () => {
     expect(hidden.status).toBe(404);
   });
 
+  it("starts a link job from a URL alone, with no image", async () => {
+    const app = createApp(createMemoryStore(), verify);
+    const started = await app.request("/v1/extraction-jobs", {
+      method: "POST",
+      headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+      body: JSON.stringify({ sourceType: "link", sourceUrl: "https://example.com/recipe" }),
+    });
+    expect(started.status).toBe(202);
+    const job = (
+      (await started.json()) as {
+        job: { status: string; sourceUrl: string; imageRefs: unknown[] };
+      }
+    ).job;
+    expect(job.status).toBe("queued");
+    expect(job.sourceUrl).toBe("https://example.com/recipe");
+    expect(job.imageRefs).toEqual([]);
+  });
+
+  it("refuses a link the server would never fetch, before a job exists", async () => {
+    const store = createMemoryStore();
+    const app = createApp(store, verify);
+    for (const sourceUrl of [
+      "http://localhost/admin",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://[::1]/",
+      "http://example.com:8080/",
+      "file:///etc/passwd",
+      "not a url",
+    ]) {
+      const response = await app.request("/v1/extraction-jobs", {
+        method: "POST",
+        headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+        body: JSON.stringify({ sourceType: "link", sourceUrl }),
+      });
+      expect(response.status, sourceUrl).toBe(400);
+    }
+    expect(
+      await store.countRecentJobs({ userId: "user-a", jwt: "token-a" }, "2000-01-01T00:00:00.000Z"),
+    ).toBe(0);
+  });
+
+  it("refuses a body that mixes the two kinds of source", async () => {
+    const app = createApp(createMemoryStore(), verify);
+    const bodies = [
+      { sourceType: "link", imageRefs: [{ id: "img", path: "users/user-a/note.jpg" }] },
+      { sourceType: "photo", sourceUrl: "https://example.com/recipe" },
+      { sourceType: "link" },
+    ];
+    for (const body of bodies) {
+      const response = await app.request("/v1/extraction-jobs", {
+        method: "POST",
+        headers: { authorization: "Bearer token-a", "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(response.status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
   it("issues an upload under the caller and refuses another user's path", async () => {
     const app = createApp(createMemoryStore(), verify);
     const created = await app.request("/v1/uploads", {
