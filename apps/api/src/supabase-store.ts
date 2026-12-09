@@ -206,7 +206,9 @@ export function createSupabaseStore(
           user_id: caller.userId,
           status: "queued",
           source_type: input.sourceType,
-          source_path: input.path,
+          ...(input.sourceType === "link"
+            ? { source_url: input.sourceUrl }
+            : { source_path: input.path }),
         })
         .select("*")
         .single();

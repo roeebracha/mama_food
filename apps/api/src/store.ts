@@ -1,9 +1,14 @@
-import type { Category, ExtractionJob, ExtractableSourceType, Recipe } from "@mama/shared";
+import type { Category, ExtractionJob, ImageSourceType, Recipe } from "@mama/shared";
 
 export type Caller = {
   userId: string;
   jwt: string;
 };
+
+/** What a new extraction job reads: one uploaded photo, or a web page. */
+export type JobSource =
+  | { sourceType: ImageSourceType; imageId: string; path: string }
+  | { sourceType: "link"; sourceUrl: string };
 
 export type LibraryStore = {
   listCategories(caller: Caller): Promise<Category[]>;
@@ -19,10 +24,7 @@ export type LibraryStore = {
   getRecipe(caller: Caller, id: string): Promise<Recipe | null>;
   saveRecipe(caller: Caller, recipe: Recipe): Promise<Recipe | "unknown-category">;
   deleteRecipe(caller: Caller, id: string): Promise<boolean>;
-  startJob(
-    caller: Caller,
-    input: { sourceType: ExtractableSourceType; imageId: string; path: string },
-  ): Promise<ExtractionJob>;
+  startJob(caller: Caller, input: JobSource): Promise<ExtractionJob>;
   countRecentJobs(caller: Caller, sinceIso: string): Promise<number>;
   getJob(caller: Caller, id: string): Promise<ExtractionJob | null>;
   saveJob(caller: Caller, job: ExtractionJob): Promise<void>;

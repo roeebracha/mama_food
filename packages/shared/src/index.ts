@@ -6,9 +6,11 @@ export {
   type ExtractionStatus,
 } from "./extraction-job";
 export { imageRefSchema, storagePathSchema, type ImageRef } from "./image-ref";
+export { SOURCE_URL_MAX_LENGTH, sourceUrlSchema, type SourceUrl } from "./source-url";
 export { mockCategories, mockRecipes, starterCategories } from "./mocks/index";
 export {
   extractableSourceTypeSchema,
+  imageSourceTypeSchema,
   ingredientSchema,
   recipeDraftSchema,
   recipeSchema,
@@ -16,6 +18,7 @@ export {
   stepSchema,
   stepsSchema,
   type ExtractableSourceType,
+  type ImageSourceType,
   type Ingredient,
   type Recipe,
   type RecipeDraft,

@@ -25,6 +25,7 @@ function form(overrides: Partial<ReviewForm> = {}): ReviewForm {
       { id: "step-3", text: "מוסיפים ביצים." },
     ],
     sourceType: "handwritten",
+    sourceUrl: null,
     images: [{ id: "img-1", path: "users/demo/imports/img-1.jpg" }],
     ...overrides,
   };
@@ -71,6 +72,7 @@ describe("recipeFromForm", () => {
       categoryIds: ["cat-grandma"],
       tags: ["טיוטה", "בוקר"],
       sourceType: "handwritten",
+      sourceUrl: null,
       originalImages: [{ id: "img-1", path: "users/demo/imports/img-1.jpg" }],
       notes: null,
       ingredients: [{ id: "ing-1", quantity: 6, unit: null, name: "עגבניות", note: null }],

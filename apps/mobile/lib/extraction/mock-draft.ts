@@ -1,13 +1,13 @@
 import {
   recipeDraftSchema,
-  type ExtractableSourceType,
+  type ImageSourceType,
   type ImageRef,
   type RecipeDraft,
 } from "@mama/shared";
 
 /** A stand-in for the model. The note says so, in the draft itself. */
 export function mockExtractedDraft(
-  sourceType: ExtractableSourceType,
+  sourceType: ImageSourceType,
   images: readonly ImageRef[],
   categoryId: string | null,
 ): RecipeDraft {

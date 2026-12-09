@@ -28,6 +28,8 @@ export type ReviewForm = {
   ingredients: IngredientForm[];
   steps: StepForm[];
   sourceType: SourceType;
+  /** Kept from the draft so a link recipe saves the page it came from. */
+  sourceUrl: string | null;
   images: { id: string; path: string }[];
 };
 
@@ -59,6 +61,7 @@ export function formFromDraft(draft: RecipeDraft): ReviewForm {
       .sort((left, right) => left.order - right.order)
       .map((step) => ({ id: step.id, text: step.text })),
     sourceType: draft.sourceType,
+    sourceUrl: draft.sourceUrl,
     images: draft.originalImages.map((image) => ({ id: image.id, path: image.path })),
   };
 }
@@ -175,6 +178,7 @@ export function recipeFromForm(
     categoryIds: [form.categoryId],
     tags: normalizeTags(form.tags),
     sourceType: form.sourceType,
+    sourceUrl: form.sourceUrl,
     originalImages: form.images,
     notes: form.notes.trim() || null,
     createdAt: now,

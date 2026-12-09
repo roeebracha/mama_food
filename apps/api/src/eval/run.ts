@@ -48,9 +48,11 @@ async function main() {
       const started = Date.now();
       try {
         const result = await extractWithUsage({ modelId, bytes, sourceType: "photo", mediaType });
-        const draft = draftFromModel(result.output, "photo", [
-          { id: "eval", path: `users/eval/${name}` },
-        ]);
+        const draft = draftFromModel(result.output, {
+          sourceType: "photo",
+          imageRefs: [{ id: "eval", path: `users/eval/${name}` }],
+          sourceUrl: null,
+        });
         const draftFile = path.join(outDir, draftFileName(name, modelId));
         await writeFile(draftFile, `${JSON.stringify(draft, null, 2)}\n`);
         rows.push({

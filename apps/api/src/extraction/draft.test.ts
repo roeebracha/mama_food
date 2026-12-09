@@ -29,8 +29,7 @@ describe("extraction draft", () => {
           ingredients: [{ quantity: 2, unit: null, name: "ביצים", note: null }],
           steps: ["לטגן."],
         },
-        job.sourceType,
-        job.imageRefs,
+        job,
       ),
     );
     expect(done.status).toBe("done");
@@ -41,7 +40,7 @@ describe("extraction draft", () => {
   });
 
   it("does not produce a done job when the model output is unusable", () => {
-    expect(() => draftFromModel({ title: "" }, job.sourceType, job.imageRefs)).toThrow();
+    expect(() => draftFromModel({ title: "" }, job)).toThrow();
     const failed = failJob(job, "schema");
     expect(failed.status).toBe("failed");
     expect(failed.result).toBeNull();

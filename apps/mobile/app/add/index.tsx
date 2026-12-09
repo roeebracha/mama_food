@@ -1,7 +1,7 @@
 import { useMamaScene } from "@/components/mama-provider";
 import { Text } from "@/components/ui/text";
 import { addPhotoErrorMessage } from "@/lib/extraction/start-error";
-import type { ExtractableSourceType } from "@mama/shared";
+import type { ImageSourceType } from "@mama/shared";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -11,7 +11,7 @@ type Choice = {
   title: string;
   body: string;
   source: "camera" | "library";
-  sourceType: ExtractableSourceType;
+  sourceType: ImageSourceType;
 };
 
 const choices: Choice[] = [

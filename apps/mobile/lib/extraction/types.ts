@@ -1,4 +1,4 @@
-import type { ExtractableSourceType, ExtractionJob, ImageRef } from "@mama/shared";
+import type { ImageSourceType, ExtractionJob, ImageRef } from "@mama/shared";
 
 /**
  * The port the screen talks to. The mock and, later, the HTTP client both
@@ -6,7 +6,7 @@ import type { ExtractableSourceType, ExtractionJob, ImageRef } from "@mama/share
  */
 export interface ExtractionService {
   start(input: {
-    sourceType: ExtractableSourceType;
+    sourceType: ImageSourceType;
     imageRefs: ImageRef[];
   }): Promise<ExtractionJob>;
   get(id: string): Promise<ExtractionJob | null>;

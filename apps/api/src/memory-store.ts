@@ -109,7 +109,9 @@ export function createMemoryStore(options?: { now?: () => Date }): LibraryStore 
         id: crypto.randomUUID(),
         status: "queued",
         sourceType: input.sourceType,
-        imageRefs: [{ id: input.imageId, path: input.path }],
+        ...(input.sourceType === "link"
+          ? { imageRefs: [], sourceUrl: input.sourceUrl }
+          : { imageRefs: [{ id: input.imageId, path: input.path }], sourceUrl: null }),
         result: null,
         error: null,
         createdAt: stamp,
