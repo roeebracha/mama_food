@@ -26,7 +26,7 @@ describe("extraction worker", () => {
       store,
       caller,
       job: started,
-      bytes: new Uint8Array([1]),
+      source: { kind: "image" as const, bytes: new Uint8Array([1]) },
       modelId: "test-model",
       callModel: async (call) => {
         seenJobId = call.jobId;
@@ -48,7 +48,7 @@ describe("extraction worker", () => {
       store,
       caller,
       job: started,
-      bytes: new Uint8Array([1]),
+      source: { kind: "image" as const, bytes: new Uint8Array([1]) },
       modelId: "test-model",
       callModel: async () => ({
         title: "מרק",
@@ -76,7 +76,7 @@ describe("extraction worker", () => {
       store,
       caller,
       job: started,
-      bytes: new Uint8Array([1]),
+      source: { kind: "image" as const, bytes: new Uint8Array([1]) },
       modelId: "test-model",
       callModel: async () => ({ title: "" }),
       log: () => undefined,
@@ -100,7 +100,7 @@ describe("extraction worker", () => {
       store,
       caller,
       job: started,
-      bytes: new Uint8Array([1]),
+      source: { kind: "image" as const, bytes: new Uint8Array([1]) },
       modelId: "test-model",
       callModel: async () => {
         throw new Error("gateway 500 sk-live-secret and the prompt");
@@ -127,7 +127,7 @@ describe("extraction worker", () => {
       store,
       caller,
       job: started,
-      bytes: new Uint8Array([1]),
+      source: { kind: "image" as const, bytes: new Uint8Array([1]) },
       modelId: undefined,
       callModel: async () => {
         throw new Error("should not be called");
@@ -155,7 +155,7 @@ describe("extraction worker", () => {
       store,
       caller,
       job: started,
-      bytes: new Uint8Array([1]),
+      source: { kind: "image" as const, bytes: new Uint8Array([1]) },
       modelId: "test-model",
       callModel: async () => {
         throw timeout;

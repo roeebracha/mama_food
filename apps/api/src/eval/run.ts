@@ -47,7 +47,11 @@ async function main() {
     for (const modelId of models) {
       const started = Date.now();
       try {
-        const result = await extractWithUsage({ modelId, bytes, sourceType: "photo", mediaType });
+        const result = await extractWithUsage({
+          modelId,
+          source: { kind: "image", bytes, mediaType },
+          sourceType: "photo",
+        });
         const draft = draftFromModel(result.output, {
           sourceType: "photo",
           imageRefs: [{ id: "eval", path: `users/eval/${name}` }],

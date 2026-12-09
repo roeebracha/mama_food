@@ -5,7 +5,7 @@ import { createGatewayModelCall, type ModelCallRecord } from "./gateway";
 const input = {
   jobId: "job-1",
   modelId: "google/gemini-3.5-flash",
-  bytes: new Uint8Array([1, 2, 3]),
+  source: { kind: "image" as const, bytes: new Uint8Array([1, 2, 3]) },
   sourceType: "handwritten" as const,
   abortSignal: new AbortController().signal,
 };

@@ -55,7 +55,7 @@ describe("local extraction", () => {
           store,
           caller: callerToRun,
           job,
-          bytes: new Uint8Array([1]),
+          source: { kind: "image" as const, bytes: new Uint8Array([1]) },
           modelId: "test-model",
           callModel: async () => {
             await new Promise((resolve) => setTimeout(resolve, 40));

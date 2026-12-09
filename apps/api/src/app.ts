@@ -4,6 +4,7 @@ import {
   imageRefSchema,
   recipeSchema,
   searchRequestSchema,
+  sourceUrlSchema,
   starterCategories,
   type ExtractionJob,
   type Recipe,
@@ -14,8 +15,9 @@ import { z } from "zod";
 
 import { extractionRateLimitFromEnv, type ExtractionRateLimit } from "./extraction/limits";
 import { RATE_LIMIT_MESSAGE } from "./extraction/messages";
+import { checkWebAddress } from "./extraction/page-address";
 import { SEARCH_FAILED_MESSAGE } from "./search/messages";
-import type { Caller, LibraryStore } from "./store";
+import type { Caller, JobSource, LibraryStore } from "./store";
 import { pathBelongsToUser } from "./uploads";
 
 type Env = { Variables: { caller: Caller } };
@@ -24,10 +26,23 @@ const categoryName = z.object({
   name: z.string().trim().min(1),
 });
 
-const jobStart = z.object({
-  sourceType: imageSourceTypeSchema,
-  imageRefs: z.array(imageRefSchema).length(1),
-});
+/**
+ * One body per kind of source, so a link never arrives with a path and a photo
+ * never arrives with a URL (ADR-026). The URL's shape is checked here, and the
+ * address rules that need no network with it, so a link the server would refuse
+ * never becomes a job the cook has to wait for. Whether the host resolves to a
+ * public address is decided by the worker, at fetch time.
+ */
+const jobStart = z.union([
+  z.object({
+    sourceType: imageSourceTypeSchema,
+    imageRefs: z.array(imageRefSchema).length(1),
+  }),
+  z.object({
+    sourceType: z.literal("link"),
+    sourceUrl: sourceUrlSchema,
+  }),
+]);
 
 export function assignServerIds(recipe: Recipe, existing: Recipe | null): Recipe {
   const now = new Date().toISOString();
@@ -176,24 +191,33 @@ export function createApp(
     if (!parsed.success) {
       return c.json({ error: "invalid-job" }, 400);
     }
-    const image = parsed.data.imageRefs[0];
-    if (!image) {
-      return c.json({ error: "invalid-job" }, 400);
-    }
     const caller = c.get("caller");
-    if (!pathBelongsToUser(caller.userId, image.path)) {
-      return c.json({ error: "invalid-job" }, 400);
+    let source: JobSource;
+    if (parsed.data.sourceType === "link") {
+      const address = checkWebAddress(parsed.data.sourceUrl);
+      if (!address.ok) {
+        return c.json({ error: "invalid-link" }, 400);
+      }
+      // The normalized form is what we store, so the job and the saved recipe
+      // hold the same address the server fetched.
+      source = { sourceType: "link", sourceUrl: address.url.toString() };
+    } else {
+      const image = parsed.data.imageRefs[0];
+      if (!image || !pathBelongsToUser(caller.userId, image.path)) {
+        return c.json({ error: "invalid-job" }, 400);
+      }
+      source = {
+        sourceType: parsed.data.sourceType,
+        imageId: image.id,
+        path: image.path,
+      };
     }
     const since = new Date(now().getTime() - rateLimit.windowMs).toISOString();
     const recent = await store.countRecentJobs(caller, since);
     if (recent >= rateLimit.max) {
       return c.json({ error: RATE_LIMIT_MESSAGE }, 429);
     }
-    const job = await store.startJob(caller, {
-      sourceType: parsed.data.sourceType,
-      imageId: image.id,
-      path: image.path,
-    });
+    const job = await store.startJob(caller, source);
     options?.schedule?.(caller, job);
     return c.json({ job }, 202);
   });
