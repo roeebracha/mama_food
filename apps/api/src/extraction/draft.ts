@@ -1,9 +1,7 @@
 import {
   extractionJobSchema,
   recipeDraftSchema,
-  type ExtractableSourceType,
   type ExtractionJob,
-  type ImageRef,
   type RecipeDraft,
 } from "@mama/shared";
 import { z } from "zod";
@@ -26,11 +24,10 @@ export const modelRecipeSchema = z.object({
   steps: z.array(z.string().trim().min(1)).min(1),
 });
 
-export function draftFromModel(
-  output: unknown,
-  sourceType: ExtractableSourceType,
-  images: readonly ImageRef[],
-): RecipeDraft {
+/** Where the draft came from. A job carries all three. */
+export type DraftSource = Pick<ExtractionJob, "sourceType" | "imageRefs" | "sourceUrl">;
+
+export function draftFromModel(output: unknown, source: DraftSource): RecipeDraft {
   const parsed = modelRecipeSchema.parse(output);
   const tags: string[] = [];
   for (const tag of parsed.tags) {
@@ -45,8 +42,9 @@ export function draftFromModel(
     cookTimeMinutes: parsed.cookTimeMinutes,
     categoryIds: [],
     tags,
-    sourceType,
-    originalImages: [...images],
+    sourceType: source.sourceType,
+    sourceUrl: source.sourceUrl,
+    originalImages: [...source.imageRefs],
     notes: parsed.notes,
     ingredients: parsed.ingredients.map((ingredient) => ({
       ...ingredient,

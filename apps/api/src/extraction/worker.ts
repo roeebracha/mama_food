@@ -81,7 +81,7 @@ export async function runExtractionJob(input: {
     });
     const done = finishJob(
       processing,
-      draftFromModel(output, input.job.sourceType, input.job.imageRefs),
+      draftFromModel(output, input.job),
     );
     await input.store.saveJob(input.caller, done);
     return done;

@@ -11,6 +11,7 @@ type RecipeRow = {
   prep_time_minutes: number | null;
   cook_time_minutes: number | null;
   source_type: Recipe["sourceType"];
+  source_url?: string | null;
   notes: string | null;
   tags: string[];
   created_at: string;
@@ -60,6 +61,7 @@ export function recipeFromRows(
     prepTimeMinutes: row.prep_time_minutes,
     cookTimeMinutes: row.cook_time_minutes,
     sourceType: row.source_type,
+    sourceUrl: row.source_url ?? null,
     notes: row.notes,
     tags: row.tags,
     categoryIds,
@@ -85,7 +87,8 @@ export function jobFromRow(row: {
   id: string;
   status: ExtractionJob["status"];
   source_type: ExtractionJob["sourceType"];
-  source_path: string;
+  source_path: string | null;
+  source_url?: string | null;
   result: unknown;
   error: string | null;
   created_at: string;
@@ -95,7 +98,8 @@ export function jobFromRow(row: {
     id: row.id,
     status: row.status,
     sourceType: row.source_type,
-    imageRefs: [{ id: row.id, path: row.source_path }],
+    imageRefs: row.source_path === null ? [] : [{ id: row.id, path: row.source_path }],
+    sourceUrl: row.source_url ?? null,
     result: row.result ?? null,
     error: row.error,
     createdAt: asIso(row.created_at),

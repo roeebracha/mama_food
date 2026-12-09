@@ -15,7 +15,7 @@ import {
   type QuarterTurns,
 } from "@/lib/images/upload";
 import { createId } from "@/lib/ids";
-import { extractableSourceTypeSchema, type ExtractableSourceType } from "@mama/shared";
+import { imageSourceTypeSchema, type ImageSourceType } from "@mama/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { RotateCw } from "lucide-react-native";
 import { useState } from "react";
@@ -32,7 +32,7 @@ export default function PreviewScreen() {
   const { rememberPreview } = useLibrary();
   const params = useLocalSearchParams<{ uri: string; sourceType: string }>();
   const uri = firstParam(params.uri);
-  const sourceType = extractableSourceTypeSchema.safeParse(firstParam(params.sourceType));
+  const sourceType = imageSourceTypeSchema.safeParse(firstParam(params.sourceType));
   const [quarterTurns, setQuarterTurns] = useState<QuarterTurns>(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export default function PreviewScreen() {
     );
   }
 
-  async function send(photoUri: string, type: ExtractableSourceType) {
+  async function send(photoUri: string, type: ImageSourceType) {
     if (busy) {
       return;
     }

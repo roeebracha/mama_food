@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { imageRefSchema } from "./image-ref";
 import { extractableSourceTypeSchema, recipeDraftSchema } from "./recipe";
+import { sourceUrlSchema } from "./source-url";
 
 export const extractionStatusSchema = z.enum([
   "queued",
@@ -15,7 +16,10 @@ export const extractionJobSchema = z
     id: z.string().min(1),
     status: extractionStatusSchema,
     sourceType: extractableSourceTypeSchema,
-    imageRefs: z.array(imageRefSchema).min(1),
+    /** One photo for an image source. Empty for a `link` job. */
+    imageRefs: z.array(imageRefSchema),
+    /** The page a `link` job reads. Null for an image source. */
+    sourceUrl: sourceUrlSchema.nullable().default(null),
     /** Present only when status is `done`. */
     result: recipeDraftSchema.nullable(),
     /** Present only when status is `failed`. */
@@ -24,6 +28,38 @@ export const extractionJobSchema = z
     updatedAt: z.iso.datetime(),
   })
   .superRefine((job, ctx) => {
+    if (job.sourceType === "link") {
+      if (job.sourceUrl === null) {
+        ctx.addIssue({
+          code: "custom",
+          message: "A link job has a source URL",
+          path: ["sourceUrl"],
+        });
+      }
+      if (job.imageRefs.length > 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: "A link job has no image",
+          path: ["imageRefs"],
+        });
+      }
+    } else {
+      if (job.sourceUrl !== null) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Only a link job has a source URL",
+          path: ["sourceUrl"],
+        });
+      }
+      if (job.imageRefs.length === 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: "An image job has an image",
+          path: ["imageRefs"],
+        });
+      }
+    }
+
     if (job.updatedAt < job.createdAt) {
       ctx.addIssue({
         code: "custom",

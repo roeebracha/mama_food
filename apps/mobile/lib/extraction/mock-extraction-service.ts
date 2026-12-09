@@ -1,4 +1,9 @@
-import { extractionJobSchema, type ExtractionJob, type RecipeDraft } from "@mama/shared";
+import {
+  extractionJobSchema,
+  type ExtractionJob,
+  type ImageSourceType,
+  type RecipeDraft,
+} from "@mama/shared";
 
 import type { ExtractionService } from "./types";
 
@@ -9,7 +14,7 @@ export type MockExtractionOptions = {
   doneMs?: number;
   now?: Clock;
   draftFor: (
-    sourceType: ExtractionJob["sourceType"],
+    sourceType: ImageSourceType,
     imageRefs: ExtractionJob["imageRefs"],
   ) => RecipeDraft;
 };
@@ -52,7 +57,7 @@ export class MockExtractionService implements ExtractionService {
     setTimeout(() => {
       this.transition(job.id, {
         status: "done",
-        result: this.draftFor(job.sourceType, job.imageRefs),
+        result: this.draftFor(input.sourceType, job.imageRefs),
         error: null,
       });
     }, this.doneMs);

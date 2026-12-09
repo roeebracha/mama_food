@@ -1,6 +1,6 @@
 import {
   categorySchema,
-  extractableSourceTypeSchema,
+  imageSourceTypeSchema,
   imageRefSchema,
   recipeSchema,
   searchRequestSchema,
@@ -25,7 +25,7 @@ const categoryName = z.object({
 });
 
 const jobStart = z.object({
-  sourceType: extractableSourceTypeSchema,
+  sourceType: imageSourceTypeSchema,
   imageRefs: z.array(imageRefSchema).length(1),
 });
 

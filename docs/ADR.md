@@ -681,6 +681,44 @@ The dock also hides while the keyboard is up and before sign-in. Tapping it open
 
 ---
 
+## ADR-026 — An extraction job reads one photo or one page, and a link recipe keeps its page
+
+**Status:** Accepted for review.
+
+**Context.** Extraction was built around a photo. `extraction_jobs.source_path` was `not null`, the job's `source_type` was one of `handwritten`, `screenshot`, `photo`, and `extractionJobSchema` required at least one `imageRef`. Issue #33 asks for a second way in: the cook shares a link — a recipe site, an article, a TikTok — and the page is read instead of a photo. That is one job with two kinds of input, and the shape of the input decides what the worker does. The open question in #33, whether to keep the original link with the recipe, is answered here: yes, so the cook can open the page the recipe came from.
+
+**Decision.** A job has exactly one source, and the schema says which.
+
+- `imageSourceTypeSchema` is the three sources the cook picks a photo for. `extractableSourceTypeSchema` is those three plus `link`. Everything that handles a photo — the add flow, the preview screen, the upload, the `POST /v1/extraction-jobs` body, the mock service — takes `ImageSourceType`, so a link cannot reach a code path that assumes a file.
+- `extractionJobSchema` carries both `imageRefs` (no longer `.min(1)`) and `sourceUrl`, and a refinement enforces or-else: a `link` job has a page and no image; any other job has an image and no page. The database says the same thing in `extraction_jobs_one_source`, so an invalid row cannot exist even if the API is wrong.
+- `sourceUrlSchema` (`packages/shared/src/source-url.ts`) is the only place a URL is validated: http or https, no embedded user name or password, at most 2048 characters. It is a shape check, not permission to fetch. Whether the server may reach a given address — private ranges, redirects, response size, timeout — is a separate check in `apps/api`, and it is not in this change.
+- `recipes.source_url` holds the page a `link` recipe came from, enforced by `recipes_source_url_only_for_link`, and `save_recipe` writes it in the same single call (ADR-017). The field defaults to `null` in zod, so a recipe written by an older client still parses.
+
+```mermaid
+flowchart TD
+  A[cook picks a photo] --> B[imageRefs: 1, sourceUrl: null]
+  C[cook shares a link] --> D[imageRefs: 0, sourceUrl: page]
+  B --> E[one extraction job]
+  D --> E
+  E --> F{source}
+  F -->|photo| G[the model reads the image]
+  F -->|link| H[the server fetches the page, later]
+  G --> I[draft, then save_recipe]
+  H --> I
+```
+
+**Also considered.**
+
+- A second job table, or a second endpoint, for links. The status polling, the rate limit (ADR-020), the 3-minute reaper, the error sentence and the review screen would all be duplicated for a job that differs only in where its text comes from.
+- Keeping `source_path` `not null` and storing the URL in it. The column has a check that rejects anything starting with `http`, and for good reason: ADR-015 says we persist storage paths, never URLs. A page is someone else's address, not an object in our bucket. Reusing the column would have made "is this a path or a URL?" a question every reader has to ask.
+- One nullable `source` column with a `source_kind` beside it. Fewer columns, but every query would cast or branch, and the check constraint would be harder to read than the two-column one.
+- Validating the URL where it is used, in the API. The phone should reject a bad link before a job exists, and the schema is the shared contract (ADR-016), so the check belongs in `packages/shared`.
+- Storing a copy of the fetched page. Useful for re-extraction without a second fetch, but it is someone else's content, it has a size and a retention question, and nothing needs it yet.
+
+**Consequences.** `ExtractableSourceType` no longer means "has an image"; code that assumed that must use `ImageSourceType`. `jobFromRow` returns an empty `imageRefs` for a link job, so any reader that took `imageRefs[0]` must handle a job with none. `POST /v1/extraction-jobs` still accepts photos only — this change is the contract, not the feature. The link route, the page fetch with its SSRF limits, JSON-LD reading, TikTok captions through oEmbed, and the share target on the phone are later steps of #33. A recipe's `source_url` is shown to the cook as the original page; it is untrusted text from the web, so render it as a link, never as HTML.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -709,3 +747,4 @@ The dock also hides while the keyboard is up and before sign-in. Tapping it open
 | 023 | Design system v2: calm palette, category colors, Playpen headlines over IBM Plex Sans Hebrew; tokens in `design-tokens.ts`, mirrored and tested in `global.css` |
 | 024 | Search agent on the server: AI SDK `ToolLoopAgent` through AI Gateway on `SEARCH_AGENT_MODEL`; tools search saved recipes by ingredients and the web; cards come from tool results |
 | 025 | One Mama on screen: `MamaStage` in the root layout; screens declare `dock` or `hidden` with `useMamaScene`; a 64pt dock at the end corner opens a chat bubble that shares mamaAI's thread; a `MamaSlot` makes her fly in as the screen's hero; screens send events and a director picks her reaction |
+| 026 | An extraction job reads one photo or one page; `link` recipes keep `source_url`; URL shape is checked in `packages/shared`, fetch permission later in `apps/api` |

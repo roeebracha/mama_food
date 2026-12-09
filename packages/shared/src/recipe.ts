@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { imageRefSchema } from "./image-ref";
+import { sourceUrlSchema } from "./source-url";
 
 export const sourceTypeSchema = z.enum([
   "handwritten",
@@ -10,11 +11,17 @@ export const sourceTypeSchema = z.enum([
   "link",
 ]);
 
-/** Sources an extraction job can read. `manual` and `link` are not images. */
-export const extractableSourceTypeSchema = z.enum([
+/** Sources the cook picks a photo for. */
+export const imageSourceTypeSchema = z.enum([
   "handwritten",
   "screenshot",
   "photo",
+]);
+
+/** Sources an extraction job can read: a photo, or a web page by its URL. */
+export const extractableSourceTypeSchema = z.enum([
+  ...imageSourceTypeSchema.options,
+  "link",
 ]);
 
 export const ingredientSchema = z.object({
@@ -64,6 +71,8 @@ type ContentFields = {
   ingredients: readonly { id: string }[];
   categoryIds: readonly string[];
   tags: readonly string[];
+  sourceType: string;
+  sourceUrl: string | null;
 };
 
 function refineContent(value: ContentFields, ctx: z.RefinementCtx) {
@@ -80,6 +89,13 @@ function refineContent(value: ContentFields, ctx: z.RefinementCtx) {
     "Category ids must be unique",
   );
   rejectDuplicateStrings(value.tags, ctx, "tags", "Tags must be unique");
+  if (value.sourceUrl !== null && value.sourceType !== "link") {
+    ctx.addIssue({
+      code: "custom",
+      message: "Only a link recipe has a source URL",
+      path: ["sourceUrl"],
+    });
+  }
 }
 
 const recipeObjectSchema = z.object({
@@ -93,6 +109,8 @@ const recipeObjectSchema = z.object({
   categoryIds: z.array(z.string().min(1)),
   tags: z.array(z.string().min(1)),
   sourceType: sourceTypeSchema,
+  /** The page a `link` recipe came from. Older clients omit it. */
+  sourceUrl: sourceUrlSchema.nullable().default(null),
   originalImages: z.array(imageRefSchema),
   notes: z.string().min(1).nullable(),
   createdAt: z.iso.datetime(),
@@ -125,6 +143,7 @@ export const recipeDraftSchema = recipeObjectSchema
   });
 
 export type SourceType = z.infer<typeof sourceTypeSchema>;
+export type ImageSourceType = z.infer<typeof imageSourceTypeSchema>;
 export type ExtractableSourceType = z.infer<typeof extractableSourceTypeSchema>;
 export type Ingredient = z.infer<typeof ingredientSchema>;
 export type Step = z.infer<typeof stepSchema>;
