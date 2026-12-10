@@ -40,6 +40,26 @@ jobs:
       - name: Dev script
         run: bash scripts/dev-lib.test.sh
 
+  terraform:
+    name: terraform
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      # No token and no state here: CI checks that the infrastructure code is
+      # formatted and valid. Plan and apply run on Roee's machine (ADR-028).
+      - name: Format
+        run: terraform -chdir=infra/vercel fmt -check -recursive
+
+      - name: Validate
+        run: |
+          terraform -chdir=infra/vercel init -backend=false -input=false
+          terraform -chdir=infra/vercel validate
+
   db:
     name: pgtap
     runs-on: ubuntu-latest

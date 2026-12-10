@@ -764,6 +764,39 @@ flowchart LR
 
 **Consequences.** A deploy is now reproducible on a laptop: `pnpm --filter @mama/api build:vercel` writes exactly what Vercel serves, and `.vercel/` stays out of git. Vercel project settings no longer decide the build (framework preset, output directory and function settings are overridden by `.vercel/output`), and `vercel.json`'s `functions` key no longer applies; the time limit lives in `vercel-output.ts`. Stack traces point at the bundle's source map, not at files on disk. The bundle is about 3 MB, well under the function size limit; a dependency that loads files from its own directory at run time would not survive bundling, and would have to be marked external and shipped next to the bundle. The runtime is pinned to `nodejs22.x` here, matching CI and `engines`; moving Node is a change to that file.
 
+## ADR-028 — Hosting settings are Terraform
+
+**Status:** Accepted for review.
+
+**Context.** MAM-1 survived its first fix because two settings of the Vercel project lived only in the dashboard: the Root Directory was `apps/api` and the framework preset was Hono. AGENTS.md said the opposite, and nothing in the repository could show who was right. MAM-5 was the same kind of gap: a model id missing from the production environment, found only when extraction failed. Roee wants every hosting setting written down, reviewed, and reproducible, so that a setting is never a memory and a move to another host starts from a complete list.
+
+**Decision.**
+
+- `infra/vercel/` describes the Vercel project `api` with the official `vercel/vercel` provider: Root Directory, no framework preset, Node version, the Git connection, and the environment variables this repository owns. The existing project is adopted with an `import` block, not recreated.
+- The split with `apps/api/vercel.json` follows what changes with the code. The build command and `"framework": null` stay in `vercel.json`, next to the build script they run (ADR-027). Project-level settings that `vercel.json` cannot express are Terraform.
+- Variables written here are model ids (`EXTRACTION_MODEL`, `SEARCH_AGENT_MODEL`), set as plain values and reviewed like code. The `SUPABASE_*`, `POSTGRES_*` and `NEXT_PUBLIC_SUPABASE_*` variables belong to the Supabase integration, which created them and rotates them; giving them a second owner would make Terraform and the integration overwrite each other. `AI_GATEWAY_API_KEY` is left unset on Vercel, where the AI SDK is expected to authenticate with the deployment's OIDC token; the first production extraction confirms it.
+- So the configuration holds no secret. The Vercel token comes from `VERCEL_API_TOKEN` in the shell of the person who runs it.
+- State is local and gitignored. One person runs Terraform, the secrets the state could hold are already on that machine in `.env.local`, and a lost state is recovered by the `import` blocks. When a second person or CI needs to apply, state moves to a remote backend with `terraform init -migrate-state`.
+- Roee runs `apply`. An agent writes the code and may run `fmt`, `validate` and `plan`. CI runs `fmt -check` and `validate` with no token and no state.
+
+```mermaid
+flowchart LR
+  PR["PR changes infra/vercel"] --> CI["CI: fmt, validate"]
+  PR --> R["Roee: terraform plan, review"]
+  R --> M["merge"]
+  M --> A["Roee: terraform apply"]
+  A --> V["Vercel project api"]
+  I["Supabase integration"] -->|"SUPABASE_*, POSTGRES_*"| V
+```
+
+**Also considered.**
+
+- HCP Terraform for state and runs. It gives encrypted remote state, locking, and a plan on every PR, at the cost of another account that holds tokens. With one operator, local state is enough, and the migration later is one command.
+- A GitHub Action that runs `vercel env add` from repository secrets. It sets variables but sees no drift and does not cover project settings, which is what broke MAM-1.
+- Leaving it in the dashboard with a checklist in the README. A checklist is what AGENTS.md already was.
+
+**Consequences.** A dashboard change is drift: the next `plan` shows it and `apply` reverts it. Supabase settings (Auth providers, redirect URLs) are the next candidate for the same treatment, through the Supabase provider; the database schema stays in `supabase/migrations`. Google OAuth clients, Apple and Expo have no useful Terraform support and are documented by hand. A move to another host rewrites these resources for that provider; what carries over is the list of what the API needs.
+
 ---
 
 ## Index
@@ -796,3 +829,4 @@ flowchart LR
 | 025 | One Mama on screen: `MamaStage` in the root layout; screens declare `dock` or `hidden` with `useMamaScene`; a 64pt dock at the end corner opens a chat bubble that shares mamaAI's thread; a `MamaSlot` makes her fly in as the screen's hero; screens send events and a director picks her reaction |
 | 026 | An extraction job reads one photo or one page; `link` recipes keep `source_url`; URL shape is checked in `packages/shared`, fetch permission later in `apps/api` |
 | 027 | The API ships to Vercel as one esbuild bundle in `apps/api/.vercel/output`, built by `apps/api/vercel.json` with the framework preset off; `@mama/shared` stays source |
+| 028 | Hosting settings are Terraform in `infra/vercel`; state is local; Roee applies; integration-owned variables stay with the integration |
