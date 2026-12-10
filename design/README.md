@@ -69,7 +69,26 @@ Every pose is a Lottie file in `design/mama/` with an animated WebP preview in `
 
 ### In the app (Expo / React Native)
 
-The app plays Mama with `apps/mobile/components/mama.tsx` (`lottie-react-native`). It ships only the poses a screen uses: their JSON is in `apps/mobile/assets/mama/` and their behaviour (loops or plays once, Reduce Motion still frame) in `apps/mobile/lib/mama-poses.ts`. To use a new pose, copy `design/mama/mama-<pose>.json` into `apps/mobile/assets/mama/` and add it to `mama-poses.ts` and the `SOURCES` map, in the same change as the screen that shows it.
+The app plays Mama with `apps/mobile/components/mama.tsx` (`lottie-react-native`). It ships all 16 poses: their JSON is in `apps/mobile/assets/mama/` and their behaviour (loops or plays once, Reduce Motion still frame) in `apps/mobile/lib/mama-poses.ts`. `love` and `timer` ship before their screens (favourites, cooking timers). A new pose is copied from `design/mama/mama-<pose>.json` into `apps/mobile/assets/mama/` and added to `mama-poses.ts`, the `SOURCES` map and the state table below.
+
+Screens do not pick a pose. They report a state, and `apps/mobile/lib/mama-state-machine.ts` maps it to a pose and a line. That table is the code's copy of the one below; a test checks that every pose the app ships is in it.
+
+| App state | Pose | Where |
+| --- | --- | --- |
+| `idle` | `idle` | The dock, an empty mamaAI chat |
+| `loading` | `stir` | Home and the recipe list, after 1s |
+| `photo.sent` | `snap` | Processing, a photo waiting in the queue |
+| `extracting` | `read` | Processing, reading a photo or a page |
+| `extracting.finishing` | `taste` | Processing, after 4s of reading |
+| `searching` | `search` | The recipe list, filtered to nothing |
+| `empty` | `sleep` | Home with no categories |
+| `coach` | `point` | The empty recipe list, pointing at the add button |
+| `chatting` | `read` | The dock and the thread while Mama answers |
+| `input_error` | `confused` | A failed extraction (every failure, until the job says why) |
+| `system_error` | `oops` | The library failed to load, a chat answer failed |
+| `welcome` | `wave` | Dock reaction after sign-in |
+| `recipe.opened` / `recipe.saved` / `milestone` | `chefs-kiss` / `thumbs` / `celebrate` | Dock reactions |
+| `favorited` / `timer` | `love` / `timer` | Not on a screen yet |
 
 ```tsx
 import { Mama, MAMA_DELAY_MS } from "@/components/mama";
@@ -85,7 +104,7 @@ import { Mama, MAMA_DELAY_MS } from "@/components/mama";
 
 ### Which pose when
 
-- Waiting under 1s: no Mama, a spinner is enough. 1s and longer: `stir`. Reading a photographed recipe: `read`, then `taste` for the final step, then `chefs-kiss` or `thumbs` on success, `confused` if the photo had no recipe.
+- Waiting under 1s: no Mama, a spinner is enough. 1s and longer: `stir`. Reading a photographed recipe: `snap` while it waits in the queue, `read`, then `taste` once reading has run 4 seconds (the server reports no steps), then `chefs-kiss` or `thumbs` on success, `confused` if the photo had no recipe.
 - Errors: `oops` for anything that failed; `confused` only when the input itself was the problem.
 - Empty lists: `sleep` plus one action button. Coach marks: `point`.
 - Never two celebrations in a row: `celebrate` is for milestones only; routine saves get `thumbs`.

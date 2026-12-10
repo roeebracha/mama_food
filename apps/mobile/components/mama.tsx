@@ -2,11 +2,18 @@ import celebrate from "@/assets/mama/mama-celebrate.json";
 import chefsKiss from "@/assets/mama/mama-chefs-kiss.json";
 import confused from "@/assets/mama/mama-confused.json";
 import idle from "@/assets/mama/mama-idle.json";
+import love from "@/assets/mama/mama-love.json";
+import oops from "@/assets/mama/mama-oops.json";
+import point from "@/assets/mama/mama-point.json";
 import read from "@/assets/mama/mama-read.json";
 import search from "@/assets/mama/mama-search.json";
 import sleep from "@/assets/mama/mama-sleep.json";
+import snap from "@/assets/mama/mama-snap.json";
 import stir from "@/assets/mama/mama-stir.json";
+import taste from "@/assets/mama/mama-taste.json";
 import thumbs from "@/assets/mama/mama-thumbs.json";
+import timer from "@/assets/mama/mama-timer.json";
+import wave from "@/assets/mama/mama-wave.json";
 import { MAMA_DELAY_MS, mamaLoops, mamaPoster, type MamaPose } from "@/lib/mama-poses";
 import LottieView, { type AnimationObject } from "lottie-react-native";
 import { useEffect, useState } from "react";
@@ -14,14 +21,21 @@ import { AccessibilityInfo, View, type StyleProp, type ViewStyle } from "react-n
 
 const SOURCES: Record<MamaPose, AnimationObject> = {
   idle: idle as AnimationObject,
+  wave: wave as AnimationObject,
   stir: stir as AnimationObject,
   read: read as AnimationObject,
+  snap: snap as AnimationObject,
+  taste: taste as AnimationObject,
   confused: confused as AnimationObject,
+  oops: oops as AnimationObject,
   sleep: sleep as AnimationObject,
   search: search as AnimationObject,
+  point: point as AnimationObject,
   "chefs-kiss": chefsKiss as AnimationObject,
   thumbs: thumbs as AnimationObject,
   celebrate: celebrate as AnimationObject,
+  love: love as AnimationObject,
+  timer: timer as AnimationObject,
 };
 
 export type MamaProps = {

@@ -9,6 +9,7 @@ import { colors } from "@/lib/design-tokens";
 import { REACTION_TTL_MS, reactionExpired } from "@/lib/mama-director";
 import { mamaAiHref } from "@/lib/mama-chat";
 import type { MamaPose } from "@/lib/mama-poses";
+import { chatState, mamaLook } from "@/lib/mama-state-machine";
 import {
   artTransform,
   boxOffset,
@@ -84,7 +85,7 @@ function Stage() {
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const keyboardVisible = keyboardHeight > 0;
-  const { thinking } = useMamaChat();
+  const { thinking, messages } = useMamaChat();
   const { colorScheme } = useColorScheme();
   const [bubbleOpen, setBubbleOpen] = useState(false);
   const reduceMotion = useReducedMotion();
@@ -120,7 +121,7 @@ function Stage() {
         pose: scene.pose,
       };
     }
-    return { mode: "dock", rect: dockRect(frame, bottom), pose: "idle" };
+    return { mode: "dock", rect: dockRect(frame, bottom), pose: mamaLook("idle").pose };
   }, [frame, shownMode, scene, bottom]);
 
   const x = useSharedValue(0);
@@ -197,14 +198,18 @@ function Stage() {
   const chatting = docked && bubbleOpen;
   // Reactions play only in the dock, and not over the chat. A hero or a hidden screen keeps its own pose.
   const playing = docked && !bubbleOpen ? reaction : null;
+  const lastMessage = messages.at(-1);
   const pose: MamaPose = chatting
-    ? thinking
-      ? "read"
-      : "idle"
+    ? mamaLook(
+        chatState({
+          thinking,
+          lastFailed: lastMessage?.role === "mama" && lastMessage.status === "failed",
+        }),
+      ).pose
     : playing
       ? playing.pose
       : target.mode === "off"
-        ? "idle"
+        ? mamaLook("idle").pose
         : target.pose;
 
   const closeBubble = () => {
