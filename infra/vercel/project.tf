@@ -28,4 +28,24 @@ resource "vercel_project" "api" {
     repo              = "roeebracha/mama_food"
     production_branch = "main"
   }
+
+  # Commit statuses on PRs, no GitHub Deployments. These are the values the
+  # project had when it was imported; left out, the provider plans them as
+  # unknown on every update.
+  git_provider_options = {
+    git_commit_status          = true
+    create_deployments         = false
+    repository_dispatch_events = false
+  }
+
+  build_machine_type = "basic"
+
+  resource_config = {
+    # Fluid compute is what lets a Hobby function run past 60 seconds. The API
+    # function needs 180 (ADR-020); without fluid, extraction is cut off.
+    fluid = true
+    # Washington, D.C., next to where the project already ran. Supabase's
+    # region decides latency more than this does.
+    function_default_regions = ["iad1"]
+  }
 }
