@@ -1,7 +1,7 @@
 import {
   extractionJobSchema,
   type ExtractionJob,
-  type ImageSourceType,
+  type ExtractionJobStart,
   type RecipeDraft,
 } from "@mama/shared";
 
@@ -13,10 +13,7 @@ export type MockExtractionOptions = {
   processingMs?: number;
   doneMs?: number;
   now?: Clock;
-  draftFor: (
-    sourceType: ImageSourceType,
-    imageRefs: ExtractionJob["imageRefs"],
-  ) => RecipeDraft;
+  draftFor: (input: ExtractionJobStart) => RecipeDraft;
 };
 
 const defaultNow = () => new Date().toISOString();
@@ -27,6 +24,7 @@ export class MockExtractionService implements ExtractionService {
   private readonly doneMs: number;
   private readonly now: Clock;
   private readonly draftFor: MockExtractionOptions["draftFor"];
+  private started = 0;
 
   constructor(options: MockExtractionOptions) {
     this.processingMs = options.processingMs ?? 700;
@@ -35,15 +33,18 @@ export class MockExtractionService implements ExtractionService {
     this.draftFor = options.draftFor;
   }
 
-  async start(
-    input: Parameters<ExtractionService["start"]>[0],
-  ): Promise<ExtractionJob> {
+  async start(input: ExtractionJobStart): Promise<ExtractionJob> {
     const timestamp = this.now();
+    this.started += 1;
+    const source =
+      input.sourceType === "link"
+        ? { imageRefs: [], sourceUrl: input.sourceUrl }
+        : { imageRefs: input.imageRefs, sourceUrl: null };
     const job = extractionJobSchema.parse({
-      id: `job-${input.imageRefs[0]?.id ?? timestamp}`,
+      id: `job-${this.started}-${source.imageRefs[0]?.id ?? "link"}`,
       status: "queued",
       sourceType: input.sourceType,
-      imageRefs: input.imageRefs,
+      ...source,
       result: null,
       error: null,
       createdAt: timestamp,
@@ -57,7 +58,7 @@ export class MockExtractionService implements ExtractionService {
     setTimeout(() => {
       this.transition(job.id, {
         status: "done",
-        result: this.draftFor(input.sourceType, job.imageRefs),
+        result: this.draftFor(input),
         error: null,
       });
     }, this.doneMs);

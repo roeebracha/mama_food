@@ -80,6 +80,7 @@ function AuthenticatedStack() {
         <Stack.Screen name="cook/[id]" options={{ title: "מצב בישול" }} />
         <Stack.Screen name="add/index" options={{ title: "מתכון חדש" }} />
         <Stack.Screen name="add/preview" options={{ title: "התמונה" }} />
+        <Stack.Screen name="add/link" options={{ title: "קישור למתכון" }} />
         <Stack.Screen name="add/processing" options={{ title: "מפענחים" }} />
         <Stack.Screen name="add/review" options={{ title: "בדיקה ועריכה" }} />
       </Stack.Protected>

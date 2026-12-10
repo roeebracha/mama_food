@@ -1,10 +1,8 @@
 import {
   categorySchema,
-  imageSourceTypeSchema,
-  imageRefSchema,
+  extractionJobStartSchema,
   recipeSchema,
   searchRequestSchema,
-  sourceUrlSchema,
   starterCategories,
   type ExtractionJob,
   type Recipe,
@@ -25,24 +23,6 @@ type Env = { Variables: { caller: Caller } };
 const categoryName = z.object({
   name: z.string().trim().min(1),
 });
-
-/**
- * One body per kind of source, so a link never arrives with a path and a photo
- * never arrives with a URL (ADR-026). The URL's shape is checked here, and the
- * address rules that need no network with it, so a link the server would refuse
- * never becomes a job the cook has to wait for. Whether the host resolves to a
- * public address is decided by the worker, at fetch time.
- */
-const jobStart = z.union([
-  z.object({
-    sourceType: imageSourceTypeSchema,
-    imageRefs: z.array(imageRefSchema).length(1),
-  }),
-  z.object({
-    sourceType: z.literal("link"),
-    sourceUrl: sourceUrlSchema,
-  }),
-]);
 
 export function assignServerIds(recipe: Recipe, existing: Recipe | null): Recipe {
   const now = new Date().toISOString();
@@ -186,8 +166,14 @@ export function createApp(
     return c.json({ ok: true });
   });
 
+  // One body per kind of source (extractionJobStartSchema), so a link never
+  // arrives with a path and a photo never arrives with a URL (ADR-026). The
+  // URL's shape is checked here, and the address rules that need no network
+  // with it, so a link the server would refuse never becomes a job the cook
+  // has to wait for. Whether the host resolves to a public address is decided
+  // by the worker, at fetch time.
   app.post("/v1/extraction-jobs", async (c) => {
-    const parsed = jobStart.safeParse(await c.req.json().catch(() => null));
+    const parsed = extractionJobStartSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json({ error: "invalid-job" }, 400);
     }

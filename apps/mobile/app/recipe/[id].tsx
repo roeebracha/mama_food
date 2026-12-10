@@ -1,5 +1,6 @@
 import { useLibrary, useRecipe } from "@/components/library-provider";
 import { useMamaReact } from "@/components/mama-provider";
+import { SourceLink } from "@/components/source-link";
 import { Text } from "@/components/ui/text";
 import { apiBaseUrl, apiJson } from "@/lib/api/library";
 import { runWithLiveSession } from "@/lib/auth/live-session";
@@ -70,6 +71,7 @@ export default function RecipeScreen() {
           <Text className="text-muted-foreground text-caption">
             {[sourceLabel(recipe.sourceType), ...names].join(" · ")}
           </Text>
+          {recipe.sourceUrl ? <SourceLink url={recipe.sourceUrl} /> : null}
           {recipe.notes ? <Text>{recipe.notes}</Text> : null}
         </View>
         <View className="gap-2">

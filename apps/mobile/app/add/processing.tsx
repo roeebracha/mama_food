@@ -9,11 +9,20 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 
 // Mama's lines: first person, feminine (design/README.md, Content fundamentals).
-const statusCopy: Record<ExtractionStatus, string> = {
-  queued: "התמונה בתור, עוד רגע אני מתחילה.",
-  processing: "קוראת את המתכון…",
-  done: "הטיוטה מוכנה.",
-  failed: "לא הצלחתי לקרוא את התמונה.",
+// A link job reads a page, not a photo, and she says so.
+const statusCopy: Record<"photo" | "page", Record<ExtractionStatus, string>> = {
+  photo: {
+    queued: "התמונה בתור, עוד רגע אני מתחילה.",
+    processing: "קוראת את המתכון…",
+    done: "הטיוטה מוכנה.",
+    failed: "לא הצלחתי לקרוא את התמונה.",
+  },
+  page: {
+    queued: "הדף בתור, עוד רגע אני מתחילה.",
+    processing: "קוראת את הדף…",
+    done: "הטיוטה מוכנה.",
+    failed: "לא הצלחתי לקרוא את הדף.",
+  },
 };
 
 export default function ProcessingScreen() {
@@ -51,6 +60,8 @@ export default function ProcessingScreen() {
   }, [job?.status, jobId, router]);
 
   const status = job?.status ?? "queued";
+  const fromPage = job?.sourceType === "link";
+  const copy = statusCopy[fromPage ? "page" : "photo"];
 
   return (
     <>
@@ -58,13 +69,13 @@ export default function ProcessingScreen() {
       <View className="bg-background flex-1 items-center justify-center gap-4 px-8">
         <MamaSlot pose={status === "failed" ? "confused" : "read"} size={180} />
         <Text className="text-center" variant="title2">
-          {statusCopy[status]}
+          {copy[status]}
         </Text>
         {status === "failed" ? (
           <>
             <Text className="text-muted-foreground text-center">{job?.error}</Text>
             <Button onPress={() => router.back()} variant="secondary">
-              <Text>נסו תמונה אחרת</Text>
+              <Text>{fromPage ? "נסו קישור אחר" : "נסו תמונה אחרת"}</Text>
             </Button>
           </>
         ) : (

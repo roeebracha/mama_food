@@ -18,7 +18,7 @@ describe("MockExtractionService", () => {
       processingMs: 100,
       doneMs: 200,
       now: () => now,
-      draftFor: (sourceType, imageRefs) => mockExtractedDraft(sourceType, imageRefs, "cat-grandma"),
+      draftFor: (input) => mockExtractedDraft(input, "cat-grandma"),
     });
 
     const started = await service.start({ sourceType: "handwritten", imageRefs: [image] });
@@ -34,5 +34,34 @@ describe("MockExtractionService", () => {
     expect(done?.result?.title).toBe("שקשוקה מהפתק");
     expect(done?.result?.originalImages[0]?.path).toBe(image.path);
     expect(done?.error).toBeNull();
+  });
+
+  it("starts a link job with the page and no image, and its draft keeps the page", async () => {
+    vi.useFakeTimers();
+    const service = new MockExtractionService({
+      processingMs: 100,
+      doneMs: 200,
+      now: () => now,
+      draftFor: (input) => mockExtractedDraft(input, null),
+    });
+
+    const started = await service.start({ sourceType: "link", sourceUrl: "https://example.com/shakshuka" });
+    expect(started.imageRefs).toEqual([]);
+    expect(started.sourceUrl).toBe("https://example.com/shakshuka");
+
+    await vi.advanceTimersByTimeAsync(200);
+    const done = await service.get(started.id);
+    expect(done?.status).toBe("done");
+    expect(done?.result?.sourceType).toBe("link");
+    expect(done?.result?.sourceUrl).toBe("https://example.com/shakshuka");
+    expect(done?.result?.originalImages).toEqual([]);
+  });
+
+  it("gives every job its own id", async () => {
+    vi.useFakeTimers();
+    const service = new MockExtractionService({ now: () => now, draftFor: (input) => mockExtractedDraft(input, null) });
+    const first = await service.start({ sourceType: "link", sourceUrl: "https://example.com/a" });
+    const second = await service.start({ sourceType: "link", sourceUrl: "https://example.com/b" });
+    expect(first.id).not.toBe(second.id);
   });
 });

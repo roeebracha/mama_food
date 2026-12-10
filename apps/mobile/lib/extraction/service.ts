@@ -6,8 +6,7 @@ import { mockExtractedDraft } from "./mock-draft";
 import type { ExtractionService } from "./types";
 
 const mock = new MockExtractionService({
-  draftFor: (sourceType, imageRefs) =>
-    mockExtractedDraft(sourceType, imageRefs, "cat-grandma"),
+  draftFor: (input) => mockExtractedDraft(input, "cat-grandma"),
 });
 
 /**

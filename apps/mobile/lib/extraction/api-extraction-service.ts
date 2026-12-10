@@ -1,4 +1,4 @@
-import { extractionJobSchema, type ExtractionJob, type ImageRef, type ImageSourceType } from "@mama/shared";
+import { extractionJobSchema, type ExtractionJob, type ExtractionJobStart } from "@mama/shared";
 
 import { ApiError, apiJson } from "../api/library";
 import type { ExtractionService } from "./types";
@@ -42,7 +42,7 @@ export function createApiExtractionService(
   }
 
   return {
-    async start(input: { sourceType: ImageSourceType; imageRefs: ImageRef[] }) {
+    async start(input: ExtractionJobStart) {
       const body = await call((access) =>
         apiJson<{ job: unknown }>("/v1/extraction-jobs", access, {
           method: "POST",
