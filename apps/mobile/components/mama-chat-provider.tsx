@@ -2,8 +2,8 @@ import { useAuth } from "@/components/auth-provider";
 import { askMama, searchErrorMessage, SEARCH_UNAVAILABLE_MESSAGE } from "@/lib/api/search";
 import { runWithLiveSession } from "@/lib/auth/live-session";
 import { createId } from "@/lib/ids";
-import { isThinking, reduceChat, type ChatMessage } from "@/lib/mama-chat";
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
+import { chatHistory, isThinking, reduceChat, type ChatMessage } from "@/lib/mama-chat";
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 
 type MamaChatValue = {
   messages: ChatMessage[];
@@ -18,11 +18,17 @@ const MamaChatContext = createContext<MamaChatValue | null>(null);
 /**
  * One conversation with Mama, seen through two windows: the bubble by the dock and the
  * mamaAI tab. "Continue in the full chat" is navigation, not a second request. The server
- * keeps no history (ADR-024); the thread is in memory and is cleared when the cook changes.
+ * keeps no history (ADR-024); the thread is in memory, each question carries its last
+ * turns, and it is cleared when the cook changes.
  */
 export function MamaChatProvider({ children }: { children: ReactNode }) {
   const { userId } = useAuth();
   const [messages, dispatch] = useReducer(reduceChat, []);
+  // Read at ask time, so `ask` stays stable and still sends the thread as it is now.
+  const latest = useRef(messages);
+  useEffect(() => {
+    latest.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     dispatch({ type: "reset" });
@@ -33,9 +39,10 @@ export function MamaChatProvider({ children }: { children: ReactNode }) {
     if (!question) {
       return;
     }
+    const history = chatHistory(latest.current);
     const mamaId = createId("mama");
     dispatch({ type: "ask", cookId: createId("cook"), mamaId, text: question });
-    void runWithLiveSession((token) => askMama(token, question))
+    void runWithLiveSession((token) => askMama(token, question, history))
       .then((result) => {
         dispatch(
           result

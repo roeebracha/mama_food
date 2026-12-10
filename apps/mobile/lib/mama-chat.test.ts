@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { CHAT_HISTORY_MAX_CHARS, CHAT_HISTORY_MAX_TURN_CHARS, CHAT_HISTORY_MAX_TURNS, searchRequestSchema } from "@mama/shared";
+
 import {
+  chatHistory,
   EMPTY_ANSWER,
   isThinking,
   mamaAiHref,
@@ -91,5 +94,76 @@ describe("savedRecipeCaption", () => {
 
   it("does not claim the cook has everything for a recipe found by name", () => {
     expect(savedRecipeCaption({ ...card, matchedIngredients: [] })).toBe("מהמתכונים ששמרתם");
+  });
+});
+
+describe("chatHistory", () => {
+  const answered = (id: string, text: string): ChatMessage => ({
+    id,
+    role: "mama",
+    status: "answered",
+    text,
+    savedRecipes: [],
+    webRecipes: [],
+  });
+  const cook = (id: string, text: string): ChatMessage => ({ id, role: "cook", text });
+
+  it("sends each answered question with its answer, oldest first", () => {
+    const thread: ChatMessage[] = [
+      cook("c1", "יש לי ביצים ובצל"),
+      answered("m1", "נסו שקשוקה."),
+      cook("c2", "ובלי בצל?"),
+      { id: "m2", role: "mama", status: "thinking" },
+    ];
+    expect(chatHistory(thread)).toEqual([
+      { role: "cook", text: "יש לי ביצים ובצל" },
+      { role: "mama", text: "נסו שקשוקה." },
+    ]);
+  });
+
+  it("leaves out a question that failed, so cook and Mama alternate", () => {
+    const thread: ChatMessage[] = [
+      cook("c1", "מה לבשל?"),
+      { id: "m1", role: "mama", status: "failed", text: "החיפוש לא הצליח הפעם. נסו שוב." },
+      cook("c2", "יש לי עוף"),
+      answered("m2", "נסו עוף בתנור."),
+    ];
+    expect(chatHistory(thread)).toEqual([
+      { role: "cook", text: "יש לי עוף" },
+      { role: "mama", text: "נסו עוף בתנור." },
+    ]);
+  });
+
+  it("keeps the newest pairs within the turn limit", () => {
+    const thread = Array.from({ length: 5 }, (_, index) => [
+      cook(`c${index}`, `שאלה ${index}`),
+      answered(`m${index}`, `תשובה ${index}.`),
+    ]).flat();
+    const history = chatHistory(thread);
+    expect(history).toHaveLength(CHAT_HISTORY_MAX_TURNS);
+    expect(history[0]).toEqual({ role: "cook", text: `שאלה ${5 - CHAT_HISTORY_MAX_TURNS / 2}` });
+    expect(history.at(-1)).toEqual({ role: "mama", text: "תשובה 4." });
+  });
+
+  it("cuts a long answer and drops old pairs whole, so the server always accepts it", () => {
+    const long = `${"מילה ".repeat(200)}סוף.`;
+    // Both sides long: about 1,000 characters a pair, so three pairs are over the total.
+    const thread = Array.from({ length: 3 }, (_, index) => [
+      cook(`c${index}`, `שאלה ${index} ${long}`),
+      answered(`m${index}`, long),
+    ]).flat();
+    const history = chatHistory(thread);
+    for (const turn of history) {
+      expect(turn.text.length).toBeLessThanOrEqual(CHAT_HISTORY_MAX_TURN_CHARS);
+    }
+    expect(history.reduce((total, turn) => total + turn.text.length, 0)).toBeLessThanOrEqual(CHAT_HISTORY_MAX_CHARS);
+    expect(history.map((turn) => turn.role)).toEqual(["cook", "mama", "cook", "mama"]);
+    expect(history[0]?.text.startsWith("שאלה 1 ")).toBe(true);
+    expect(history[1]?.text.endsWith("…")).toBe(true);
+    expect(searchRequestSchema.safeParse({ query: "ובלי בצל?", history }).success).toBe(true);
+  });
+
+  it("sends nothing for a new thread", () => {
+    expect(chatHistory([])).toEqual([]);
   });
 });

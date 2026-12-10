@@ -357,7 +357,28 @@ describe("search route", () => {
     const response = await app.request("/v1/search", post({ query: " ביצים " }));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ result });
-    expect(search).toHaveBeenCalledWith({ userId: "user-a", jwt: "token-a" }, "ביצים");
+    expect(search).toHaveBeenCalledWith({ userId: "user-a", jwt: "token-a" }, { query: "ביצים", history: [] });
+  });
+
+  it("passes the earlier turns of the thread to the agent", async () => {
+    const search = vi.fn().mockResolvedValue({ answer: "נסו חביתה.", savedRecipes: [], webRecipes: [] });
+    const app = createApp(createMemoryStore(), verify, { search });
+    const history = [
+      { role: "cook", text: "יש לי ביצים ובצל" },
+      { role: "mama", text: "נסו שקשוקה." },
+    ];
+    const response = await app.request("/v1/search", post({ query: "ובלי בצל?", history }));
+    expect(response.status).toBe(200);
+    expect(search).toHaveBeenCalledWith({ userId: "user-a", jwt: "token-a" }, { query: "ובלי בצל?", history });
+  });
+
+  it("rejects a history over the limit before calling the agent", async () => {
+    const search = vi.fn();
+    const app = createApp(createMemoryStore(), verify, { search });
+    const history = Array.from({ length: 7 }, () => ({ role: "cook", text: "שאלה" }));
+    const response = await app.request("/v1/search", post({ query: "מה לבשל?", history }));
+    expect(response.status).toBe(400);
+    expect(search).not.toHaveBeenCalled();
   });
 
   it("hides the provider error behind one Hebrew sentence", async () => {

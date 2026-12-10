@@ -1,9 +1,18 @@
-import type { SavedRecipeMatch, SearchResult, WebRecipe } from "@mama/shared";
+import {
+  CHAT_HISTORY_MAX_CHARS,
+  CHAT_HISTORY_MAX_TURN_CHARS,
+  CHAT_HISTORY_MAX_TURNS,
+  type ChatTurn,
+  type SavedRecipeMatch,
+  type SearchResult,
+  type WebRecipe,
+} from "@mama/shared";
 
 /**
- * One bubble in the mamaAI chat. The server keeps no history: each question is
- * its own search. The thread lives in memory on the phone, shared by the bubble by
- * the dock and the mamaAI tab, and is cleared when the cook changes.
+ * One bubble in the mamaAI chat. The server keeps no history: the thread lives
+ * in memory on the phone, shared by the bubble by the dock and the mamaAI tab,
+ * and is cleared when the cook changes. Each question carries the last turns
+ * (`chatHistory`) so a follow-up has its context.
  */
 export type ChatMessage =
   | { id: string; role: "cook"; text: string }
@@ -59,6 +68,47 @@ export function reduceChat(messages: readonly ChatMessage[], action: ChatAction)
           : message,
       );
   }
+}
+
+/** Cut to the server's per-turn limit, at a word, with an ellipsis. */
+function fitTurn(text: string): string {
+  const line = text.trim();
+  if (line.length <= CHAT_HISTORY_MAX_TURN_CHARS) {
+    return line;
+  }
+  const cut = line.slice(0, CHAT_HISTORY_MAX_TURN_CHARS - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > CHAT_HISTORY_MAX_TURN_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/**
+ * The turns sent with the next question, oldest first. Only a question Mama
+ * answered, with that answer: a failed or pending one is left out, so cook and
+ * Mama alternate. The newest pairs win, and a pair is dropped whole, until the
+ * server's limits (`searchRequestSchema`) hold.
+ */
+export function chatHistory(messages: readonly ChatMessage[]): ChatTurn[] {
+  const pairs: [ChatTurn, ChatTurn][] = [];
+  messages.forEach((message, index) => {
+    const answer = messages[index + 1];
+    if (message.role === "cook" && answer?.role === "mama" && answer.status === "answered") {
+      pairs.push([
+        { role: "cook", text: fitTurn(message.text) },
+        { role: "mama", text: fitTurn(answer.text) },
+      ]);
+    }
+  });
+  const kept: [ChatTurn, ChatTurn][] = [];
+  let chars = 0;
+  for (const pair of pairs.reverse()) {
+    const size = pair[0].text.length + pair[1].text.length;
+    if ((kept.length + 1) * 2 > CHAT_HISTORY_MAX_TURNS || chars + size > CHAT_HISTORY_MAX_CHARS) {
+      break;
+    }
+    kept.unshift(pair);
+    chars += size;
+  }
+  return kept.flat();
 }
 
 /** True while Mama is still answering, so the input does not send a second question. */

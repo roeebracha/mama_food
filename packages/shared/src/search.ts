@@ -1,8 +1,40 @@
 import { z } from "zod";
 
-/** What the cook typed: a free question, or the ingredients they have at home. */
+/** Earlier turns sent with a question: three questions and their answers. */
+export const CHAT_HISTORY_MAX_TURNS = 6;
+/** One turn's text. A longer answer is cut by the phone before it is sent. */
+export const CHAT_HISTORY_MAX_TURN_CHARS = 500;
+/**
+ * All the history's text together, so a request stays small and cheap. Below
+ * turns times turn length on purpose: three short questions and answers fit,
+ * six full-length turns do not.
+ */
+export const CHAT_HISTORY_MAX_CHARS = 2000;
+
+/**
+ * One earlier turn of the thread, as the cook saw it. The server keeps no
+ * history (ADR-024): the phone sends it, so it is the cook's own text and
+ * gets no more trust than the question.
+ */
+export const chatTurnSchema = z.object({
+  role: z.enum(["cook", "mama"]),
+  text: z.string().trim().min(1).max(CHAT_HISTORY_MAX_TURN_CHARS),
+});
+
+/**
+ * What the cook typed: a free question, or the ingredients they have at home,
+ * with the turns before it so a follow-up ("ובלי בצל?") has its context.
+ * Oldest turn first. Over a limit is rejected, not trimmed: the phone trims.
+ */
 export const searchRequestSchema = z.object({
   query: z.string().trim().min(1).max(500),
+  history: z
+    .array(chatTurnSchema)
+    .max(CHAT_HISTORY_MAX_TURNS)
+    .default([])
+    .refine((turns) => turns.reduce((total, turn) => total + turn.text.length, 0) <= CHAT_HISTORY_MAX_CHARS, {
+      message: "history is too long",
+    }),
 });
 
 /**
@@ -35,6 +67,7 @@ export const searchResultSchema = z.object({
   webRecipes: z.array(webRecipeSchema),
 });
 
+export type ChatTurn = z.infer<typeof chatTurnSchema>;
 export type SearchRequest = z.infer<typeof searchRequestSchema>;
 export type SavedRecipeMatch = z.infer<typeof savedRecipeMatchSchema>;
 export type WebRecipe = z.infer<typeof webRecipeSchema>;

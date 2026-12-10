@@ -658,6 +658,18 @@ Cards still come only from tool results. A recipe found by name or read becomes 
 
 The ingredient matcher now also matches when the recipe's name is contained in the cook's ("עגבניות שרי" meets "עגבניות"). The cost is that "פלפל אדום" meets a bare "פלפל"; the model reads the recipe before it promises anything. A short alias list rewrites spellings the stem cannot meet: `תפו"א`, `גמבה`, `פטרוסיליה`, `ריחן`. Embeddings stay rejected for the reasons above.
 
+**Update (MAM-4, conversation memory).** A follow-up now knows the earlier question. `searchRequestSchema` takes `{ query, history }`. `history` is the earlier turns, oldest first, each `{ role: "cook" | "mama", text }`: at most 6 turns, 500 characters a turn, and 2,000 characters in total. The total is below turns times turn length on purpose, so it binds. It defaults to `[]`, so an older phone still works. Over a limit is a 400, not a silent trim; the phone trims.
+
+The phone builds the history (`chatHistory` in `lib/mama-chat.ts`) from the thread it already keeps: only a question Mama answered, with that answer, so cook and Mama alternate. A failed or pending question is left out. A long turn is cut at a word with an ellipsis, and the oldest pairs are dropped whole until the limits hold. The agent receives the turns as `messages` (`user`, `assistant`, then the question) instead of `prompt`. The instructions say to read the last message in light of the earlier ones and to call the tools again for a changed request rather than answer from memory of earlier results. The log line adds `historyTurns`, a count; it still holds no text.
+
+The server still keeps no history. Considered:
+
+- A conversation table in Postgres. It would let a thread survive an app restart or move between devices, but it is a schema change, an RLS policy, and a retention decision for text the cook typed, for a thread nobody asked to keep.
+- Redis or another key-value store. A new vendor and secret, no RLS, and ADR-020 already chose no Redis.
+- Sending tool results (ids, cards) with the history. The phone has them, but they would be client-supplied data the agent might trust as tool output. Mama's answer already names the recipes, and the agent calls the tools again; a saved recipe is found again by name.
+
+The history is the cook's own text and gets the same trust as the question. A forged "mama" turn can steer only that cook's answer; the tools still read through RLS and write nothing.
+
 ---
 
 ## ADR-025 — One Mama on screen, in a dock when a screen has none
