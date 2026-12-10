@@ -2,7 +2,7 @@ import { Mama } from "@/components/mama";
 import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
-import { siteName, STARTER_QUESTIONS, type ChatMessage } from "@/lib/mama-chat";
+import { savedRecipeCaption, siteName, STARTER_QUESTIONS, type ChatMessage } from "@/lib/mama-chat";
 import { cn } from "@/lib/utils";
 import type { SavedRecipeMatch, WebRecipe } from "@mama/shared";
 import { router } from "expo-router";
@@ -90,7 +90,7 @@ export function ChatMessageView({
 }
 
 function SavedRecipeRow({ recipe, onOpen }: { recipe: SavedRecipeMatch; onOpen?: () => void }) {
-  const missing = recipe.missingIngredients;
+  const caption = savedRecipeCaption(recipe);
   return (
     <Pressable
       accessibilityHint="פותח את המתכון"
@@ -105,7 +105,7 @@ function SavedRecipeRow({ recipe, onOpen }: { recipe: SavedRecipeMatch; onOpen?:
       <View className="flex-1">
         <Text className="font-sans-semibold">{recipe.title}</Text>
         <Text className="text-muted-foreground" variant="caption">
-          {missing.length === 0 ? "יש לך את כל המצרכים" : `חסר: ${missing.join(", ")}`}
+          {caption}
         </Text>
       </View>
     </Pressable>

@@ -5,7 +5,11 @@ export const searchRequestSchema = z.object({
   query: z.string().trim().min(1).max(500),
 });
 
-/** A saved recipe that uses some of the ingredients the cook has. */
+/**
+ * A saved recipe Mama points to. From an ingredient search it lists what
+ * matched and what is missing. A recipe she found by name or read has both
+ * lists empty: an ingredient match always has at least one matched name.
+ */
 export const savedRecipeMatchSchema = z.object({
   recipeId: z.string().min(1),
   title: z.string().min(1),

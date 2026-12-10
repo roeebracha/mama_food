@@ -66,6 +66,19 @@ export function isThinking(messages: readonly ChatMessage[]): boolean {
   return messages.some((message) => message.role === "mama" && message.status === "thinking");
 }
 
+/**
+ * The line under a saved-recipe card. A recipe Mama found by name or read is
+ * not an ingredient match (both lists are empty), so it says nothing about
+ * what is missing.
+ */
+export function savedRecipeCaption(recipe: SavedRecipeMatch): string {
+  if (recipe.matchedIngredients.length === 0) {
+    return "מהמתכונים ששמרתם";
+  }
+  const missing = recipe.missingIngredients;
+  return missing.length === 0 ? "יש לך את כל המצרכים" : `חסר: ${missing.join(", ")}`;
+}
+
 /** "www.example.co.il/..." becomes "example.co.il", for the line under a web card. */
 export function siteName(url: string): string {
   try {
