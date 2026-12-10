@@ -1,0 +1,7 @@
+# State is local for now and holds whatever the provider reads back. It never
+# goes into git (ADR-028).
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
