@@ -9,6 +9,8 @@ import type { Caller } from "../store";
 import {
   collectCards,
   completeSentences,
+  findSavedRecipesByNameTool,
+  getSavedRecipeTool,
   MAX_SNIPPET_CHARS,
   runSearchAgent,
   SEARCH_AGENT_MAX_OUTPUT_TOKENS,
@@ -204,5 +206,185 @@ describe("answers the cook can read", () => {
     expect(snippet.endsWith("…")).toBe(true);
     expect(snippet.slice(0, -1).endsWith(" ")).toBe(false);
     expect(shortSnippet("  קצר  ")).toBe("קצר");
+  });
+});
+
+const CAKE_ID = "8a6b1f0e-3c2d-4e5f-9a7b-1c2d3e4f5a6b";
+const NEIGHBOR_ID = "1f2e3d4c-5b6a-4978-8a1b-2c3d4e5f6a7b";
+
+function cakeRecipe(): Recipe {
+  return recipeSchema.parse({
+    ...recipe(CAKE_ID, "עוגת שמרים של סבתא", []),
+    servings: 8,
+    prepTimeMinutes: 30,
+    cookTimeMinutes: 40,
+    notes: "לא לפתוח את התנור.",
+    ingredients: [
+      { id: "i1", quantity: 3, unit: "כוסות", name: "קמח", note: "מנופה" },
+      { id: "i2", quantity: null, unit: null, name: "שמרים", note: null },
+    ],
+    steps: [
+      { id: "s2", order: 2, text: "לאפות 40 דקות." },
+      { id: "s1", order: 1, text: "ללוש בצק." },
+    ],
+  });
+}
+
+type Executable = { execute?: (input: never, options: never) => unknown };
+
+async function run(toolValue: unknown, input: unknown): Promise<unknown> {
+  const execute = (toolValue as Executable).execute;
+  if (!execute) {
+    throw new Error("tool has no execute");
+  }
+  return execute(input as never, { toolCallId: "t", messages: [] } as never);
+}
+
+describe("reading a saved recipe", () => {
+  it("returns the cook's recipe as lines a cook reads, steps in order", async () => {
+    const store = createMemoryStore();
+    await store.saveRecipe(cookA, cakeRecipe());
+    expect(await run(getSavedRecipeTool(store, cookA), { recipeId: CAKE_ID })).toEqual({
+      recipe: {
+        recipeId: CAKE_ID,
+        title: "עוגת שמרים של סבתא",
+        servings: 8,
+        prepTimeMinutes: 30,
+        cookTimeMinutes: 40,
+        ingredients: ["3 כוסות קמח (מנופה)", "שמרים"],
+        steps: ["ללוש בצק.", "לאפות 40 דקות."],
+        notes: "לא לפתוח את התנור.",
+      },
+    });
+  });
+
+  it("does not open another cook's recipe, or an id the model made up", async () => {
+    const store = createMemoryStore();
+    await store.saveRecipe(cookB, recipe(NEIGHBOR_ID, "חביתה של שכן", ["ביצים"]));
+    const getRecipe = vi.spyOn(store, "getRecipe");
+    const tool = getSavedRecipeTool(store, cookA);
+    expect(await run(tool, { recipeId: NEIGHBOR_ID })).toEqual({ recipe: null });
+    expect(await run(tool, { recipeId: "the-cake" })).toEqual({ recipe: null });
+    // A made-up id is not sent to Postgres, where a non-uuid would be an error.
+    expect(getRecipe).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds candidates by name in the cook's own library only", async () => {
+    const store = createMemoryStore();
+    await store.saveRecipe(cookA, cakeRecipe());
+    await store.saveRecipe(cookB, recipe(NEIGHBOR_ID, "עוגת שמרים של השכן", ["קמח"]));
+    expect(await run(findSavedRecipesByNameTool(store, cookA), { name: "העוגה של סבתא" })).toEqual({
+      recipes: [{ recipeId: CAKE_ID, title: "עוגת שמרים של סבתא" }],
+    });
+  });
+
+  it("answers 'how do I make my cake' from the recipe it read, with that recipe as the card", async () => {
+    const store = createMemoryStore();
+    await store.saveRecipe(cookA, cakeRecipe());
+    await store.saveRecipe(cookA, recipe("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e", "עוגת גבינה", ["גבינה"]));
+    const model = new MockLanguageModelV4({
+      doGenerate: [
+        {
+          content: [toolCall("n1", "findSavedRecipesByName", { name: "העוגה של סבתא" })],
+          finishReason: { unified: "tool-calls", raw: undefined },
+          usage,
+          warnings: [],
+        },
+        {
+          content: [toolCall("g1", "getSavedRecipe", { recipeId: CAKE_ID })],
+          finishReason: { unified: "tool-calls", raw: undefined },
+          usage,
+          warnings: [],
+        },
+        {
+          content: [{ type: "text", text: "לשים 3 כוסות קמח מנופה, ללוש ולאפות 40 דקות." }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage,
+          warnings: [],
+        },
+      ],
+    });
+    const result = await runSearchAgent(store, cookA, "איך מכינים את העוגה של סבתא?", {
+      modelId: "google/gemini-3.5-flash",
+      model,
+      webSearch: fakeWebSearch(),
+      log: () => {},
+    });
+    expect(result.savedRecipes).toEqual([
+      { recipeId: CAKE_ID, title: "עוגת שמרים של סבתא", matchedIngredients: [], missingIngredients: [] },
+    ]);
+    // The model saw the steps it summarized.
+    expect(JSON.stringify(model.doGenerateCalls[2]?.prompt)).toContain("לאפות 40 דקות.");
+  });
+});
+
+describe("cards from saved recipes found by name", () => {
+  const cake = { recipeId: "c1", title: "עוגת שמרים" };
+  const cheesecake = { recipeId: "c2", title: "עוגת גבינה" };
+
+  it("shows every candidate when none was read", () => {
+    const cards = collectCards([{ toolName: "findSavedRecipesByName", output: { recipes: [cake, cheesecake] } }]);
+    expect(cards.savedRecipes.map((card) => card.recipeId)).toEqual(["c1", "c2"]);
+    expect(cards.savedRecipes[0]).toEqual({ ...cake, matchedIngredients: [], missingIngredients: [] });
+  });
+
+  it("shows only the recipe read, and keeps an ingredient match's lists", () => {
+    const match = { recipeId: "c2", title: "עוגת גבינה", matchedIngredients: ["גבינה"], missingIngredients: [] };
+    const cards = collectCards([
+      { toolName: "findSavedRecipes", output: { recipes: [match] } },
+      { toolName: "findSavedRecipesByName", output: { recipes: [cake, cheesecake] } },
+      { toolName: "getSavedRecipe", output: { recipe: { ...cake, steps: [] } } },
+      { toolName: "getSavedRecipe", output: { recipe: null } },
+    ]);
+    expect(cards.savedRecipes).toEqual([match, { ...cake, matchedIngredients: [], missingIngredients: [] }]);
+  });
+});
+
+describe("instructions", () => {
+  it("tells Mama to stay on food and to read a saved recipe before describing it", async () => {
+    const model = scriptedModel();
+    await runSearchAgent(createMemoryStore(), cookA, "מה מזג האוויר?", {
+      modelId: "google/gemini-3.5-flash",
+      model,
+      webSearch: fakeWebSearch(),
+      log: () => {},
+    });
+    const call = model.doGenerateCalls[0];
+    const prompt = JSON.stringify(call?.prompt);
+    expect(prompt).toContain("not about food or cooking");
+    expect(prompt).toContain("getSavedRecipe");
+    expect(call?.tools?.map((entry) => entry.name).sort()).toEqual([
+      "findSavedRecipes",
+      "findSavedRecipesByName",
+      "getSavedRecipe",
+      "searchWebRecipes",
+    ]);
+  });
+
+  it("documents every input field for the model", async () => {
+    const model = scriptedModel();
+    await runSearchAgent(createMemoryStore(), cookA, "יש לי ביצים", {
+      modelId: "google/gemini-3.5-flash",
+      model,
+      webSearch: fakeWebSearch(),
+      log: () => {},
+    });
+    const checked: string[] = [];
+    for (const entry of model.doGenerateCalls[0]?.tools ?? []) {
+      if (entry.type !== "function" || entry.name === "searchWebRecipes") {
+        continue;
+      }
+      const schema = entry.inputSchema as { properties: Record<string, { description?: string }> };
+      for (const [field, property] of Object.entries(schema.properties)) {
+        expect(property.description, `${entry.name}.${field}`).toBeTruthy();
+        checked.push(`${entry.name}.${field}`);
+      }
+    }
+    expect(checked.sort()).toEqual([
+      "findSavedRecipes.ingredients",
+      "findSavedRecipes.maxMissing",
+      "findSavedRecipesByName.name",
+      "getSavedRecipe.recipeId",
+    ]);
   });
 });

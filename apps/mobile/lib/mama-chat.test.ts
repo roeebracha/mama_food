@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { EMPTY_ANSWER, isThinking, mamaAiHref, reduceChat, siteName, type ChatMessage } from "./mama-chat";
+import {
+  EMPTY_ANSWER,
+  isThinking,
+  mamaAiHref,
+  reduceChat,
+  savedRecipeCaption,
+  siteName,
+  type ChatMessage,
+} from "./mama-chat";
 
 const asked = reduceChat([], { type: "ask", cookId: "c1", mamaId: "m1", text: "יש לי ביצים" });
 
@@ -70,5 +78,18 @@ describe("siteName", () => {
   it("shows the host without www, and falls back to the text", () => {
     expect(siteName("https://www.example.co.il/recipe/1")).toBe("example.co.il");
     expect(siteName("not a url")).toBe("not a url");
+  });
+});
+
+describe("savedRecipeCaption", () => {
+  const card = { recipeId: "r1", title: "שקשוקה", matchedIngredients: ["ביצים"], missingIngredients: [] as string[] };
+
+  it("lists what an ingredient match is missing, or says nothing is", () => {
+    expect(savedRecipeCaption({ ...card, missingIngredients: ["בצל", "פלפל"] })).toBe("חסר: בצל, פלפל");
+    expect(savedRecipeCaption(card)).toBe("יש לך את כל המצרכים");
+  });
+
+  it("does not claim the cook has everything for a recipe found by name", () => {
+    expect(savedRecipeCaption({ ...card, matchedIngredients: [] })).toBe("מהמתכונים ששמרתם");
   });
 });

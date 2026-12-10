@@ -1,7 +1,7 @@
 import { recipeSchema, type Recipe } from "@mama/shared";
 import { describe, expect, it } from "vitest";
 
-import { ingredientTokens, matchSavedRecipes } from "./ingredients";
+import { findRecipesByName, ingredientTokens, matchSavedRecipes } from "./ingredients";
 
 function recipe(id: string, title: string, names: string[]): Recipe {
   const now = "2026-12-08T08:00:00.000Z";
@@ -40,6 +40,13 @@ describe("ingredient tokens", () => {
     expect(ingredientTokens("בָּצָל")).toEqual(ingredientTokens("בצלים"));
   });
 
+  it("reads the names a cook writes for the same thing as one", () => {
+    expect(ingredientTokens('תפו"א')).toEqual(ingredientTokens("תפוחי אדמה"));
+    expect(ingredientTokens("תפו״א")).toEqual(ingredientTokens("תפוח אדמה"));
+    expect(ingredientTokens("גמבה")).toEqual(ingredientTokens("פלפל אדום"));
+    expect(ingredientTokens("פטרוסיליה")).toEqual(ingredientTokens("פטרוזיליה"));
+  });
+
   it("keeps short words whole", () => {
     expect(ingredientTokens("מים")).toEqual(["מימ"]);
   });
@@ -70,5 +77,46 @@ describe("matchSavedRecipes", () => {
   it("drops recipes over maxMissing and those with no match", () => {
     const matches = matchSavedRecipes([cake, shakshuka, salad], ["ביצים"], { maxMissing: 2 });
     expect(matches.map((match) => match.recipeId)).toEqual(["r2"]);
+  });
+});
+
+describe("matching a more precise name", () => {
+  it("meets a recipe's plain name from the cook's more precise one", () => {
+    const [match] = matchSavedRecipes([shakshuka], ["עגבניות שרי", "שמן זית"]);
+    expect(match?.matchedIngredients).toEqual(["עגבניות", "שמן זית"]);
+  });
+
+  it("still keeps oil apart from cream in both directions", () => {
+    expect(matchSavedRecipes([cake], ["שמן זית"])).toEqual([]);
+  });
+
+  it("finds a recipe written with an abbreviation", () => {
+    const fries = recipe("r4", "צ'יפס", ['תפו"א', "שמן"]);
+    expect(matchSavedRecipes([fries], ["תפוחי אדמה"]).map((match) => match.recipeId)).toEqual(["r4"]);
+  });
+});
+
+describe("findRecipesByName", () => {
+  const grandma = recipe("r5", "עוגת שמרים של סבתא", ["קמח", "שמרים"]);
+  const cheesecake = recipe("r6", "עוגת גבינה", ["גבינה", "ביצים"]);
+
+  it("finds a recipe from what the cook calls it, with prefixes and construct forms", () => {
+    const found = findRecipesByName([shakshuka, grandma, cheesecake], "איך מכינים את העוגה של סבתא?");
+    expect(found[0]).toEqual({ recipeId: "r5", title: "עוגת שמרים של סבתא" });
+    expect(found.map((match) => match.recipeId)).toEqual(["r5", "r6"]);
+  });
+
+  it("ranks the title that shares more words first", () => {
+    const found = findRecipesByName([grandma, cheesecake], "עוגת גבינה");
+    expect(found.map((match) => match.recipeId)).toEqual(["r6", "r5"]);
+  });
+
+  it("does not match on question words or 'של' alone", () => {
+    expect(findRecipesByName([grandma, shakshuka], "מה של שלי?")).toEqual([]);
+    expect(findRecipesByName([shakshuka], "פיצה")).toEqual([]);
+  });
+
+  it("finds a name glued to a prefix", () => {
+    expect(findRecipesByName([shakshuka], "ושקשוקה").map((match) => match.recipeId)).toEqual(["r1"]);
   });
 });
