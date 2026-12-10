@@ -6,6 +6,7 @@ import {
   starterCategories,
   type ExtractionJob,
   type Recipe,
+  type SearchRequest,
   type SearchResult,
 } from "@mama/shared";
 import { Hono } from "hono";
@@ -51,7 +52,7 @@ export function createApp(
     rateLimit?: ExtractionRateLimit;
     now?: () => Date;
     /** Absent when no search model is configured. The route then answers 503. */
-    search?: (caller: Caller, query: string) => Promise<SearchResult>;
+    search?: (caller: Caller, request: SearchRequest) => Promise<SearchResult>;
     logError?: (message: string, error: unknown) => void;
   },
 ) {
@@ -226,7 +227,7 @@ export function createApp(
       return c.json({ error: "search-unavailable" }, 503);
     }
     try {
-      return c.json({ result: await search(c.get("caller"), parsed.data.query) });
+      return c.json({ result: await search(c.get("caller"), parsed.data) });
     } catch (error) {
       // The provider error stays in the log. The cook sees one Hebrew sentence.
       (options?.logError ?? console.error)("search agent failed", error);

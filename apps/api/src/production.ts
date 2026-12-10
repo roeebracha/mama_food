@@ -1,3 +1,4 @@
+import type { SearchRequest } from "@mama/shared";
 import { createClient } from "@supabase/supabase-js";
 import { waitUntil } from "@vercel/functions";
 
@@ -46,7 +47,10 @@ export function createProductionApp() {
   const searchModel = process.env.SEARCH_AGENT_MODEL?.trim();
   return createApp(store, verify, {
     ...(searchModel
-      ? { search: (caller: Caller, query: string) => runSearchAgent(store, caller, query, { modelId: searchModel }) }
+      ? {
+          search: (caller: Caller, request: SearchRequest) =>
+            runSearchAgent(store, caller, request, { modelId: searchModel }),
+        }
       : {}),
     schedule(caller, job) {
       const task = runScheduledExtraction({

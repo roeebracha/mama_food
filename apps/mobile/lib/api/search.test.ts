@@ -14,14 +14,18 @@ afterEach(() => {
 });
 
 describe("askMama", () => {
-  it("posts the question with the user token and reads the result", async () => {
+  it("posts the question and the earlier turns with the user token, and reads the result", async () => {
     vi.stubEnv("EXPO_PUBLIC_API_URL", "https://api.example.test");
     const fetchImpl = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ result })));
-    await expect(askMama("token-a", "ביצים", fetchImpl as typeof fetch)).resolves.toEqual(result);
+    const history = [
+      { role: "cook" as const, text: "יש לי ביצים ובצל" },
+      { role: "mama" as const, text: "נסו שקשוקה." },
+    ];
+    await expect(askMama("token-a", "ובלי בצל?", history, fetchImpl as typeof fetch)).resolves.toEqual(result);
     const [url, init] = fetchImpl.mock.calls[0] ?? [];
     expect(url).toBe("https://api.example.test/v1/search");
     expect(init?.method).toBe("POST");
-    expect(init?.body).toBe(JSON.stringify({ query: "ביצים" }));
+    expect(init?.body).toBe(JSON.stringify({ query: "ובלי בצל?", history }));
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer token-a");
   });
 });

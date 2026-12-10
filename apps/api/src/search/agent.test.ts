@@ -14,6 +14,7 @@ import {
   MAX_SNIPPET_CHARS,
   runSearchAgent,
   SEARCH_AGENT_MAX_OUTPUT_TOKENS,
+  searchMessages,
   shortSnippet,
   type SearchRunRecord,
 } from "./agent";
@@ -94,7 +95,7 @@ describe("search agent", () => {
     await store.saveRecipe(cookB, recipe("b1", "חביתה של שכן", ["ביצים"]));
     const records: SearchRunRecord[] = [];
 
-    const result = await runSearchAgent(store, cookA, "יש לי ביצים ועגבניות", {
+    const result = await runSearchAgent(store, cookA, { query: "יש לי ביצים ועגבניות" }, {
       modelId: "openai/gpt-5-mini",
       model: scriptedModel(),
       webSearch: fakeWebSearch(),
@@ -124,6 +125,7 @@ describe("search agent", () => {
         ms: 3000,
         steps: 2,
         tools: ["findSavedRecipes", "searchWebRecipes"],
+        historyTurns: 0,
         inputTokens: 200,
         outputTokens: 40,
       },
@@ -138,7 +140,7 @@ describe("search agent", () => {
       },
     });
     await expect(
-      runSearchAgent(createMemoryStore(), cookA, "מה לבשל?", {
+      runSearchAgent(createMemoryStore(), cookA, { query: "מה לבשל?" }, {
         modelId: "google/gemini-3.5-flash",
         model,
         webSearch: fakeWebSearch(),
@@ -164,7 +166,7 @@ describe("collectCards", () => {
 describe("answers the cook can read", () => {
   it("gives each model call room to think before it answers, and asks for the plural", async () => {
     const model = scriptedModel();
-    await runSearchAgent(createMemoryStore(), cookA, "יש לי ביצים", {
+    await runSearchAgent(createMemoryStore(), cookA, { query: "יש לי ביצים" }, {
       modelId: "google/gemini-3.5-flash",
       model,
       webSearch: fakeWebSearch(),
@@ -184,7 +186,7 @@ describe("answers the cook can read", () => {
         warnings: [],
       },
     });
-    const result = await runSearchAgent(createMemoryStore(), cookA, "עוגה לשבת", {
+    const result = await runSearchAgent(createMemoryStore(), cookA, { query: "עוגה לשבת" }, {
       modelId: "google/gemini-3.5-flash",
       model,
       webSearch: fakeWebSearch(),
@@ -304,7 +306,7 @@ describe("reading a saved recipe", () => {
         },
       ],
     });
-    const result = await runSearchAgent(store, cookA, "איך מכינים את העוגה של סבתא?", {
+    const result = await runSearchAgent(store, cookA, { query: "איך מכינים את העוגה של סבתא?" }, {
       modelId: "google/gemini-3.5-flash",
       model,
       webSearch: fakeWebSearch(),
@@ -343,7 +345,7 @@ describe("cards from saved recipes found by name", () => {
 describe("instructions", () => {
   it("tells Mama to stay on food and to read a saved recipe before describing it", async () => {
     const model = scriptedModel();
-    await runSearchAgent(createMemoryStore(), cookA, "מה מזג האוויר?", {
+    await runSearchAgent(createMemoryStore(), cookA, { query: "מה מזג האוויר?" }, {
       modelId: "google/gemini-3.5-flash",
       model,
       webSearch: fakeWebSearch(),
@@ -363,7 +365,7 @@ describe("instructions", () => {
 
   it("documents every input field for the model", async () => {
     const model = scriptedModel();
-    await runSearchAgent(createMemoryStore(), cookA, "יש לי ביצים", {
+    await runSearchAgent(createMemoryStore(), cookA, { query: "יש לי ביצים" }, {
       modelId: "google/gemini-3.5-flash",
       model,
       webSearch: fakeWebSearch(),
@@ -386,5 +388,71 @@ describe("instructions", () => {
       "findSavedRecipesByName.name",
       "getSavedRecipe.recipeId",
     ]);
+  });
+});
+
+describe("a conversation, not one question", () => {
+  const history = [
+    { role: "cook" as const, text: "יש לי ביצים, עגבניות ובצל" },
+    { role: "mama" as const, text: "נסו את השקשוקה ששמרתם." },
+  ];
+
+  it("puts the earlier turns before the question, as cook and Mama", () => {
+    expect(searchMessages("ובלי בצל?", history)).toEqual([
+      { role: "user", content: "יש לי ביצים, עגבניות ובצל" },
+      { role: "assistant", content: "נסו את השקשוקה ששמרתם." },
+      { role: "user", content: "ובלי בצל?" },
+    ]);
+    expect(searchMessages("מה לבשל?", [])).toEqual([{ role: "user", content: "מה לבשל?" }]);
+  });
+
+  it("lets a follow-up search again with the earlier ingredients, minus the one dropped", async () => {
+    const store = createMemoryStore();
+    await store.saveRecipe(cookA, recipe("a1", "שקשוקה", ["ביצים", "עגבניות", "בצל"]));
+    await store.saveRecipe(cookA, recipe("a2", "חביתת עגבניות", ["ביצים", "עגבניות"]));
+    const records: SearchRunRecord[] = [];
+    const model = new MockLanguageModelV4({
+      doGenerate: [
+        {
+          content: [toolCall("c1", "findSavedRecipes", { ingredients: ["ביצים", "עגבניות"], maxMissing: 0 })],
+          finishReason: { unified: "tool-calls", raw: undefined },
+          usage,
+          warnings: [],
+        },
+        {
+          content: [{ type: "text", text: "בלי בצל, נסו את חביתת העגבניות." }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage,
+          warnings: [],
+        },
+      ],
+    });
+
+    const result = await runSearchAgent(
+      store,
+      cookA,
+      { query: "ובלי בצל?", history },
+      { modelId: "google/gemini-3.5-flash", model, webSearch: fakeWebSearch(), log: (_m, record) => records.push(record) },
+    );
+
+    // The model saw the whole thread, in order, after the instructions.
+    const prompt = model.doGenerateCalls[0]?.prompt ?? [];
+    expect(prompt.map((message) => message.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(JSON.stringify(prompt)).toContain("יש לי ביצים, עגבניות ובצל");
+    expect(result.savedRecipes.map((card) => card.recipeId)).toEqual(["a2"]);
+    // The log counts the turns and never holds their text.
+    expect(records[0]?.historyTurns).toBe(2);
+    expect(JSON.stringify(records)).not.toContain("בצל");
+  });
+
+  it("tells the model how to read a follow-up", async () => {
+    const model = scriptedModel();
+    await runSearchAgent(createMemoryStore(), cookA, { query: "ובלי בצל?", history }, {
+      modelId: "google/gemini-3.5-flash",
+      model,
+      webSearch: fakeWebSearch(),
+      log: () => {},
+    });
+    expect(JSON.stringify(model.doGenerateCalls[0]?.prompt)).toContain("Call the tools again for the changed request");
   });
 });

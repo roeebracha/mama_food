@@ -28,10 +28,15 @@ export {
   type Step,
 } from "./recipe";
 export {
+  CHAT_HISTORY_MAX_CHARS,
+  CHAT_HISTORY_MAX_TURN_CHARS,
+  CHAT_HISTORY_MAX_TURNS,
+  chatTurnSchema,
   savedRecipeMatchSchema,
   searchRequestSchema,
   searchResultSchema,
   webRecipeSchema,
+  type ChatTurn,
   type SavedRecipeMatch,
   type SearchRequest,
   type SearchResult,
