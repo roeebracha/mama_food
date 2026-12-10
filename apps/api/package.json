@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node --env-file=.env.local --import tsx src/dev-server.ts",
-    "build:vercel": "node --import tsx src/build/build-vercel.ts",
+    "build:vercel": "node --import tsx src/deploy/build-vercel.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "eval": "node --env-file-if-exists=.env.local --import tsx src/eval/run.ts"
