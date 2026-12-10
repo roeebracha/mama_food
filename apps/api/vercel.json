@@ -1,4 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "pnpm --filter @mama/api build:vercel"
+  "buildCommand": "pnpm build:vercel"
 }
