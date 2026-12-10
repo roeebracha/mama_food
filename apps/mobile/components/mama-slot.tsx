@@ -1,5 +1,5 @@
 import { useMamaScene } from "@/components/mama-provider";
-import type { MamaPose } from "@/lib/mama-poses";
+import { mamaLook, type MamaState } from "@/lib/mama-state-machine";
 import { useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { View } from "react-native";
@@ -12,9 +12,11 @@ type TransitionEvents = { addListener: (event: "transitionEnd", callback: () => 
 /**
  * A place for Mama on a screen where she is the protagonist (loading, empty, processing).
  * It draws nothing: the one Mama on the stage flies here from the dock and back (ADR-025).
- * Put the caption under it, as before.
+ * Put the caption under it, as before. The screen says which state it is in; the pose
+ * comes from the state machine (lib/mama-state-machine.ts), never from the screen.
  */
-export function MamaSlot({ pose, size, delayMs = 0 }: { pose: MamaPose; size: number; delayMs?: number }) {
+export function MamaSlot({ state, size, delayMs = 0 }: { state: MamaState; size: number; delayMs?: number }) {
+  const { pose } = mamaLook(state);
   const ref = useRef<ComponentRef<typeof View>>(null);
   const [measured, setMeasured] = useState<Measured | null>(null);
   const navigation = useNavigation() as unknown as TransitionEvents;

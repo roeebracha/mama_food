@@ -3,6 +3,7 @@ import { useMamaChat } from "@/components/mama-chat-provider";
 import { ChatInput, ChatMessageView, StarterQuestions } from "@/components/mama-chat-thread";
 import { useMamaScene } from "@/components/mama-provider";
 import { Text } from "@/components/ui/text";
+import { mamaLook } from "@/lib/mama-state-machine";
 import { cn } from "@/lib/utils";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useRef } from "react";
@@ -55,7 +56,7 @@ export default function MamaAiScreen() {
 function EmptyChat({ onPick }: { onPick: (question: string) => void }) {
   return (
     <View className="flex-1 items-center justify-center gap-3 px-4">
-      <Mama pose="read" size={160} />
+      <Mama pose={mamaLook("idle").pose} size={160} />
       <Text className="text-center" variant="title2">
         מה נבשל היום?
       </Text>

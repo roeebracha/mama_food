@@ -1,16 +1,20 @@
 import type { MamaPose } from "./mama-poses";
+import { mamaLook, type MamaState } from "./mama-state-machine";
 
 /**
  * How Mama reacts to what the cook does (ADR-025). Screens report product events; this
- * decides whether Mama reacts, with which pose and which line. It is pure: the provider
- * passes the clock in, and the stage plays the reaction in the dock.
+ * decides whether Mama reacts and to which state; how that state looks (pose and line) is
+ * the table in lib/mama-state-machine.ts. It is pure: the provider passes the clock in, and
+ * the stage plays the reaction in the dock.
  */
 
 export type MamaEvent =
   /** A saved recipe was opened. */
   | { type: "recipe.opened"; recipeId: string }
   /** A recipe was saved. `firstRecipe` is true when the library was empty before. */
-  | { type: "recipe.saved"; recipeId: string; firstRecipe: boolean };
+  | { type: "recipe.saved"; recipeId: string; firstRecipe: boolean }
+  /** The cook signed in from the sign-in screen (not a session restored at launch). */
+  | { type: "signed.in" };
 
 export type MamaReaction = {
   id: number;
@@ -41,13 +45,12 @@ export const REACTION_COOLDOWN_MS = 6000;
 /** A reaction that could not play in time (Mama was off screen) is dropped, not saved for later. */
 export const REACTION_TTL_MS = 3000;
 
-export const REACTION_LINES = {
-  opened: "איזה טעים!",
-  saved: "נשמר!",
-  firstRecipe: "מזל טוב! המתכון הראשון שלכם",
-} as const;
-
 export function direct(state: DirectorState, event: MamaEvent, now: number): DirectorState {
+  if (event.type === "signed.in") {
+    // The cook's own action, and the first thing she sees: always answered.
+    return start(state, "welcome", now);
+  }
+
   const seen = state.seenRecipes.includes(event.recipeId);
   const seenRecipes = seen ? state.seenRecipes : [...state.seenRecipes, event.recipeId];
 
@@ -57,13 +60,11 @@ export function direct(state: DirectorState, event: MamaEvent, now: number): Dir
       if (seen || coolingDown(state, now)) {
         return { ...state, seenRecipes };
       }
-      return start({ ...state, seenRecipes }, "chefs-kiss", REACTION_LINES.opened, now);
+      return start({ ...state, seenRecipes }, "recipe.opened", now);
     }
     case "recipe.saved":
       // A save is the cook's own action: it is always confirmed, even during a cooldown.
-      return event.firstRecipe
-        ? start({ ...state, seenRecipes }, "celebrate", REACTION_LINES.firstRecipe, now)
-        : start({ ...state, seenRecipes }, "thumbs", REACTION_LINES.saved, now);
+      return start({ ...state, seenRecipes }, event.firstRecipe ? "milestone" : "recipe.saved", now);
   }
 }
 
@@ -80,7 +81,8 @@ function coolingDown(state: DirectorState, now: number): boolean {
   return state.lastReactionAt !== null && now - state.lastReactionAt < REACTION_COOLDOWN_MS;
 }
 
-function start(state: DirectorState, pose: MamaPose, line: string, now: number): DirectorState {
+function start(state: DirectorState, reaction: MamaState, now: number): DirectorState {
+  const { pose, line } = mamaLook(reaction);
   return {
     ...state,
     lastReactionAt: now,
