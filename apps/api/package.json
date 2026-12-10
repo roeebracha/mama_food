@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node --env-file=.env.local --import tsx src/dev-server.ts",
+    "build:vercel": "node --import tsx src/build/build-vercel.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "eval": "node --env-file-if-exists=.env.local --import tsx src/eval/run.ts"
@@ -19,6 +20,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"

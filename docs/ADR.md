@@ -539,7 +539,7 @@ JPEG only. Not PNG, and not HEIC. `compressForUpload` asks `expo-image-manipulat
 
 A `processing` job whose `updated_at` is at least 3 minutes old becomes `failed` the next time it is read (`getJob`, which the status poll calls). The message is `הפענוח ארך יותר מדי זמן. נסו שוב.` The write is conditional on the row still being `queued` or `processing`. A late model result does not overwrite `done` or `failed`. There is no cron. The phone already polls. A job nobody reads stays `processing` until the next read.
 
-The model call itself is aborted sooner. `generateText` receives `abortSignal: AbortSignal.timeout(EXTRACTION_MODEL_TIMEOUT_MS)`. The default is 90 seconds. Empty, zero, negative, non-integers, and any value that is not strictly below the 3-minute read expiry fall back to 90 seconds, the same rule as the rate-limit numbers. A timeout fails the job with the generic Hebrew sentence `לא הצלחנו לפענח את התמונה. נסו שוב.` The server log says it was a timeout. The Vercel function `maxDuration` is 180 seconds (`api/index.ts`), above the model cap and at or below 300, so the function can download the image, wait out the abort, and write the failure. The 3-minute read expiry stays as the safety net for a function that died without writing: 90 seconds for the model, time to download the private object, and margin for the platform to kill the invocation.
+The model call itself is aborted sooner. `generateText` receives `abortSignal: AbortSignal.timeout(EXTRACTION_MODEL_TIMEOUT_MS)`. The default is 90 seconds. Empty, zero, negative, non-integers, and any value that is not strictly below the 3-minute read expiry fall back to 90 seconds, the same rule as the rate-limit numbers. A timeout fails the job with the generic Hebrew sentence `לא הצלחנו לפענח את התמונה. נסו שוב.` The server log says it was a timeout. The Vercel function `maxDuration` is 180 seconds (`apps/api/src/build/vercel-output.ts`, ADR-027), above the model cap and at or below 300, so the function can download the image, wait out the abort, and write the failure. The 3-minute read expiry stays as the safety net for a function that died without writing: 90 seconds for the model, time to download the private object, and margin for the platform to kill the invocation.
 
 `queued` is not expired. The scheduled run marks the job `processing` before it downloads the image, and it does not stamp `updated_at` again when the download finishes, so a hung download counts toward the 3 minutes. A hung model call is the same clock. `queued` is only the moment between insert and that claim. Expiring it would make a later real queue look stuck. If the task never starts, the screen keeps saying the photo is in the queue. That hole is smaller than a hung download, and it does not need a second clock.
 
@@ -725,6 +725,43 @@ Also considered on this step: an HTML parser such as cheerio. The output of the 
 
 **Consequences.** `ExtractableSourceType` no longer means "has an image"; code that assumed that must use `ImageSourceType`. `jobFromRow` returns an empty `imageRefs` for a link job, so any reader that took `imageRefs[0]` must handle a job with none. `POST /v1/extraction-jobs` still accepts photos only — this change is the contract, not the feature. The link route, the page fetch with its SSRF limits, JSON-LD reading, TikTok captions through oEmbed, and the share target on the phone are later steps of #33. A recipe's `source_url` is shown to the cook as the original page; it is untrusted text from the web, so render it as a link, never as HTML.
 
+## ADR-027 — The API ships to Vercel as one bundled function
+
+**Status:** Accepted for review.
+
+**Context.** Production crashed on every request after the merges of #56 and #57 (MAM-1): `ERR_MODULE_NOT_FOUND: Cannot find module '/var/task/apps/api/node_modules/@mama/shared/src/index.ts'`. `@mama/shared` is consumed as TypeScript source (`exports: "./src/index.ts"`), which is what Metro and the local tools want (ADR-007). Vercel compiled `api/index.ts` and the files under `apps/api/src`, but it treats anything it reaches through `node_modules` as published JavaScript: it neither compiles it nor, here, ships it. The workspace link to `packages/shared` is exactly such a path. Nothing in the repository said how the function was built or how `/v1/*` reached it; those were Vercel's defaults and project settings.
+
+**Decision.** The repository builds the function, and Vercel deploys what the repository built.
+
+- `vercel.json` sets the build command to `pnpm --filter @mama/api build:vercel`.
+- That script (`apps/api/src/build/`) bundles `api/index.ts` with esbuild into one ESM file, with every workspace package and npm dependency inlined, plus a source map that Node uses for stack traces.
+- It writes a [Build Output API v3](https://vercel.com/docs/build-output-api/v3) directory at `.vercel/output`: one Node function `api.func` (`nodejs22.x`, `maxDuration` 180, ADR-020) and one route that sends every path to it. Hono matches the original path, so `/v1/recipes` stays `/v1/recipes`.
+- `api/index.ts` stays the entry. It now exports a Node `(req, res)` listener (`getRequestListener` from `@hono/node-server`), which is the contract Vercel's Node launcher has always called, instead of relying on the launcher detecting a fetch-style default export.
+- `@mama/shared` keeps no build step. The rule in AGENTS.md holds.
+- A unit test builds the output into a temp directory, loads the bundle in a plain Node process where no workspace package can be resolved, and expects `401` from `/v1/categories`. Leaving `@mama/shared` out of the bundle makes that test fail with the production error.
+
+```mermaid
+flowchart LR
+  subgraph repo [repository]
+    E[api/index.ts] --> A[apps/api/src]
+    A --> S[packages/shared/src TS]
+  end
+  subgraph out [.vercel/output]
+    C["config.json: every path -> /api"]
+    F["functions/api.func: index.mjs + .vc-config.json"]
+  end
+  repo -->|"esbuild, build:vercel"| out
+  out -->|deployed as is| V[Vercel]
+```
+
+**Also considered.**
+
+- A build step for `@mama/shared` (`tsc` to `dist`, an export condition for Node). It breaks the AGENTS.md rule for a problem that is not Metro's, puts a stale-`dist` failure mode in front of every typecheck and test, and needs every relative import rewritten with a `.js` extension, because Node ESM does not resolve `./category`. The next workspace package would need the same.
+- `includeFiles` in `vercel.json` to copy the TypeScript in. The file would arrive, but Node refuses to strip types under `node_modules`.
+- Letting Vercel's framework detection keep building it, with only the bundle added. The function's shape, its time limit and its routes would still live in project settings nobody reviews.
+
+**Consequences.** A deploy is now reproducible on a laptop: `pnpm --filter @mama/api build:vercel` writes exactly what Vercel serves, and `.vercel/` stays out of git. Vercel project settings no longer decide the build (framework preset, output directory and function settings are overridden by `.vercel/output`), and `vercel.json`'s `functions` key no longer applies; the time limit lives in `vercel-output.ts`. Stack traces point at the bundle's source map, not at files on disk. The bundle is about 3 MB, well under the function size limit; a dependency that loads files from its own directory at run time would not survive bundling, and would have to be marked external and shipped next to the bundle. The runtime is pinned to `nodejs22.x` here, matching CI and `engines`; moving Node is a change to that file.
+
 ---
 
 ## Index
@@ -756,3 +793,4 @@ Also considered on this step: an HTML parser such as cheerio. The output of the 
 | 024 | Search agent on the server: AI SDK `ToolLoopAgent` through AI Gateway on `SEARCH_AGENT_MODEL`; tools search saved recipes by ingredients and the web; cards come from tool results |
 | 025 | One Mama on screen: `MamaStage` in the root layout; screens declare `dock` or `hidden` with `useMamaScene`; a 64pt dock at the end corner opens a chat bubble that shares mamaAI's thread; a `MamaSlot` makes her fly in as the screen's hero; screens send events and a director picks her reaction |
 | 026 | An extraction job reads one photo or one page; `link` recipes keep `source_url`; URL shape is checked in `packages/shared`, fetch permission later in `apps/api` |
+| 027 | The API ships to Vercel as one esbuild bundle in `.vercel/output`, built by `vercel.json`'s build command; `@mama/shared` stays source |
