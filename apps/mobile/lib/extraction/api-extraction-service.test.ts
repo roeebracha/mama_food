@@ -35,6 +35,39 @@ describe("api extraction service", () => {
     vi.unstubAllEnvs();
   });
 
+  it("posts a link job as the page address alone", async () => {
+    vi.stubEnv("EXPO_PUBLIC_API_URL", "https://api.example.test");
+    const linkJob = { ...job, sourceType: "link", imageRefs: [], sourceUrl: "https://example.com/r" };
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ job: linkJob }), { status: 202 });
+      }),
+    );
+    const service = createApiExtractionService(async () => "token-a");
+    const started = await service.start({ sourceType: "link", sourceUrl: "https://example.com/r" });
+    expect(bodies).toEqual([{ sourceType: "link", sourceUrl: "https://example.com/r" }]);
+    expect(started.sourceUrl).toBe("https://example.com/r");
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps the API's error code on a refused link", async () => {
+    vi.stubEnv("EXPO_PUBLIC_API_URL", "https://api.example.test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: "invalid-link" }), { status: 400 })),
+    );
+    const service = createApiExtractionService(async () => "token-a");
+    await expect(
+      service.start({ sourceType: "link", sourceUrl: "http://192.168.1.1/r" }),
+    ).rejects.toMatchObject({ status: 400, message: "invalid-link" });
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
   it("refreshes once on 401 and signs out when the new token is rejected", async () => {
     vi.stubEnv("EXPO_PUBLIC_API_URL", "https://api.example.test");
     const tokens: string[] = [];

@@ -85,7 +85,7 @@ export default function AddRecipeScreen() {
   return (
     <View className="bg-background flex-1 gap-3 px-4 py-4">
       <Text className="text-muted-foreground">
-        בוחרים תמונה. הפענוח רץ כעבודה עם סטטוס, לא כקריאה למודל מהטלפון.
+        בוחרים תמונה או מדביקים קישור. הפענוח רץ בשרת, לא בטלפון.
       </Text>
       {choices.map((choice) => (
         <Pressable
@@ -99,6 +99,15 @@ export default function AddRecipeScreen() {
           <Text className="text-muted-foreground mt-1">{choice.body}</Text>
         </Pressable>
       ))}
+      <Pressable
+        accessibilityRole="button"
+        className="bg-card border-border active:opacity-90 rounded-2xl border px-5 py-5"
+        disabled={busy}
+        onPress={() => router.push("/add/link")}
+      >
+        <Text className="font-sans-bold text-xl">הדבקת קישור</Text>
+        <Text className="text-muted-foreground mt-1">קישור לאתר מתכונים או לכתבה. אני קוראת את הדף.</Text>
+      </Pressable>
       {error ? <Text className="text-destructive">{error}</Text> : null}
     </View>
   );

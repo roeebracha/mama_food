@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { imageRefSchema } from "./image-ref";
-import { extractableSourceTypeSchema, recipeDraftSchema } from "./recipe";
+import { extractableSourceTypeSchema, imageSourceTypeSchema, recipeDraftSchema } from "./recipe";
 import { sourceUrlSchema } from "./source-url";
 
 export const extractionStatusSchema = z.enum([
@@ -114,5 +114,21 @@ export const extractionJobSchema = z
     }
   });
 
+/**
+ * The body that starts a job: one photo, or one page, never both (ADR-026).
+ * The phone sends it and the API parses it with this same schema.
+ */
+export const extractionJobStartSchema = z.union([
+  z.object({
+    sourceType: imageSourceTypeSchema,
+    imageRefs: z.array(imageRefSchema).length(1),
+  }),
+  z.object({
+    sourceType: z.literal("link"),
+    sourceUrl: sourceUrlSchema,
+  }),
+]);
+
 export type ExtractionStatus = z.infer<typeof extractionStatusSchema>;
+export type ExtractionJobStart = z.infer<typeof extractionJobStartSchema>;
 export type ExtractionJob = z.infer<typeof extractionJobSchema>;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extractionJobSchema } from "./extraction-job";
+import { extractionJobSchema, extractionJobStartSchema } from "./extraction-job";
 import { recipeDraftSchema, recipeSchema, type Recipe } from "./recipe";
 import { SOURCE_URL_MAX_LENGTH, sourceUrlSchema } from "./source-url";
 
@@ -269,6 +269,32 @@ describe("extractionJobSchema", () => {
     // Only a link job carries a page.
     expect(
       extractionJobSchema.safeParse(job({ sourceUrl: "https://example.com/recipe" })).success,
+    ).toBe(false);
+  });
+});
+
+describe("extractionJobStartSchema", () => {
+  const image = { id: "img-1", path: "users/user-a/note.jpg" };
+
+  it("starts a job from one photo or from one page", () => {
+    expect(extractionJobStartSchema.parse({ sourceType: "photo", imageRefs: [image] })).toEqual({
+      sourceType: "photo",
+      imageRefs: [image],
+    });
+    expect(
+      extractionJobStartSchema.parse({ sourceType: "link", sourceUrl: "https://example.com/r" }),
+    ).toEqual({ sourceType: "link", sourceUrl: "https://example.com/r" });
+  });
+
+  it("rejects a link without a page, a photo without exactly one image, and a page URL that is not web", () => {
+    expect(extractionJobStartSchema.safeParse({ sourceType: "link" }).success).toBe(false);
+    expect(extractionJobStartSchema.safeParse({ sourceType: "link", imageRefs: [image] }).success).toBe(false);
+    expect(extractionJobStartSchema.safeParse({ sourceType: "photo", imageRefs: [] }).success).toBe(false);
+    expect(
+      extractionJobStartSchema.safeParse({ sourceType: "photo", imageRefs: [image, image] }).success,
+    ).toBe(false);
+    expect(
+      extractionJobStartSchema.safeParse({ sourceType: "link", sourceUrl: "ftp://example.com/r" }).success,
     ).toBe(false);
   });
 });

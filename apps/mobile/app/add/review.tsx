@@ -1,5 +1,6 @@
 import { useLibrary } from "@/components/library-provider";
 import { useMamaReact, useMamaScene } from "@/components/mama-provider";
+import { SourceLink } from "@/components/source-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -36,7 +37,7 @@ export default function ReviewRecipeScreen() {
         return;
       }
       if (!job || job.status !== "done" || !job.result) {
-        setError("הטיוטה לא מוכנה. חזרו ובחרו תמונה מחדש.");
+        setError("הטיוטה לא מוכנה. חזרו והתחילו מחדש.");
         return;
       }
       setForm(formFromDraft(job.result));
@@ -90,6 +91,7 @@ export default function ReviewRecipeScreen() {
             style={{ width: "100%", height: 180, borderRadius: 16 }}
           />
         ) : null}
+        {form.sourceUrl ? <SourceLink url={form.sourceUrl} /> : null}
         <Field label="שם המתכון">
           <Input onChangeText={(title) => update({ title })} value={form.title} />
         </Field>

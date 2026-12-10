@@ -1,8 +1,10 @@
 export { categorySchema, type Category } from "./category";
 export {
   extractionJobSchema,
+  extractionJobStartSchema,
   extractionStatusSchema,
   type ExtractionJob,
+  type ExtractionJobStart,
   type ExtractionStatus,
 } from "./extraction-job";
 export { imageRefSchema, storagePathSchema, type ImageRef } from "./image-ref";
