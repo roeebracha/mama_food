@@ -17,7 +17,7 @@ const saved = (recipeId: string, firstRecipe = false) => ({ type: "recipe.saved"
 describe("recipe.opened", () => {
   it("blows a chef's kiss the first time a recipe opens", () => {
     const state = direct(initialDirectorState, opened("r1"), 1000);
-    expect(state.reaction).toMatchObject({ pose: "chefs-kiss", line: mamaLook("recipe.opened").line, at: 1000 });
+    expect(state.reaction).toMatchObject({ state: "recipe.opened", line: mamaLook("recipe.opened").line, at: 1000 });
   });
 
   it("reacts once per recipe in a session", () => {
@@ -37,18 +37,18 @@ describe("recipe.opened", () => {
     state = direct(state, opened("r2"), REACTION_COOLDOWN_MS * 3);
     expect(state.reaction).toBeNull();
     state = direct(state, opened("r3"), REACTION_COOLDOWN_MS * 3);
-    expect(state.reaction?.pose).toBe("chefs-kiss");
+    expect(state.reaction?.state).toBe("recipe.opened");
   });
 });
 
 describe("recipe.saved", () => {
   it("gives a thumbs up for a routine save", () => {
-    expect(direct(initialDirectorState, saved("r1"), 0).reaction).toMatchObject({ pose: "thumbs", line: mamaLook("recipe.saved").line });
+    expect(direct(initialDirectorState, saved("r1"), 0).reaction).toMatchObject({ state: "recipe.saved", line: mamaLook("recipe.saved").line });
   });
 
   it("celebrates the first recipe in the library", () => {
     expect(direct(initialDirectorState, saved("r1", true), 0).reaction).toMatchObject({
-      pose: "celebrate",
+      state: "milestone",
       line: mamaLook("milestone").line,
     });
   });
@@ -56,7 +56,7 @@ describe("recipe.saved", () => {
   it("confirms a save even during a cooldown, and the recipe it opens next stays quiet", () => {
     let state = direct(initialDirectorState, opened("r1"), 0);
     state = direct(state, saved("r2"), 10);
-    expect(state.reaction?.pose).toBe("thumbs");
+    expect(state.reaction?.state).toBe("recipe.saved");
     state = finishReaction(state, state.reaction!.id);
     // Review saves, then opens the saved recipe: no chef's kiss on top of the thumbs.
     state = direct(state, opened("r2"), 20);
@@ -68,7 +68,7 @@ describe("signed.in", () => {
   it("waves hello, even during a cooldown, and leaves the recipes unseen", () => {
     let state = direct(initialDirectorState, opened("r1"), 0);
     state = direct(state, { type: "signed.in" }, 10);
-    expect(state.reaction).toMatchObject({ pose: "wave", line: mamaLook("welcome").line, at: 10 });
+    expect(state.reaction).toMatchObject({ state: "welcome", line: mamaLook("welcome").line, at: 10 });
     expect(state.seenRecipes).toEqual(["r1"]);
   });
 

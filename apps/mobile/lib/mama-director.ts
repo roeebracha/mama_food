@@ -1,4 +1,3 @@
-import type { MamaPose } from "./mama-poses";
 import { mamaLook, type MamaState } from "./mama-state-machine";
 
 /**
@@ -18,7 +17,8 @@ export type MamaEvent =
 
 export type MamaReaction = {
   id: number;
-  pose: MamaPose;
+  /** How she looks is the state table's (lib/mama-state-machine.ts); the stage picks no pose. */
+  state: MamaState;
   /** What Mama says, in the voice of design/README.md: first person, feminine. */
   line: string;
   at: number;
@@ -82,11 +82,11 @@ function coolingDown(state: DirectorState, now: number): boolean {
 }
 
 function start(state: DirectorState, reaction: MamaState, now: number): DirectorState {
-  const { pose, line } = mamaLook(reaction);
+  const { line } = mamaLook(reaction);
   return {
     ...state,
     lastReactionAt: now,
-    reaction: { id: state.nextId, pose, line, at: now },
+    reaction: { id: state.nextId, state: reaction, line, at: now },
     nextId: state.nextId + 1,
   };
 }

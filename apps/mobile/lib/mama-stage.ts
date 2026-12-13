@@ -1,4 +1,4 @@
-import type { MamaPose } from "./mama-poses";
+import type { MamaState } from "./mama-state-machine";
 
 /**
  * Where the one Mama on screen sits (ADR-025). Screens declare a scene; the stage
@@ -18,7 +18,7 @@ export type MamaScene =
    * Mama is the protagonist of the screen, large, at a `MamaSlot`'s place (window
    * coordinates). With `delayMs`, she moves there only if the state lasts that long.
    */
-  | { placement: "hero"; pose: MamaPose; x: number; y: number; size: number; delayMs?: number }
+  | { placement: "hero"; state: MamaState; x: number; y: number; size: number; delayMs?: number }
   /** A photo or a focused task, so Mama steps aside. */
   | { placement: "hidden" };
 

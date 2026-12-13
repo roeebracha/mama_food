@@ -21,7 +21,7 @@ import {
 
 const dock: MamaScene = { placement: "dock" };
 const hidden: MamaScene = { placement: "hidden" };
-const hero: MamaScene = { placement: "hero", pose: "stir", x: 105, y: 300, size: 180 };
+const hero: MamaScene = { placement: "hero", state: "loading", x: 105, y: 300, size: 180 };
 
 describe("activeScene", () => {
   it("docks Mama when no screen has declared a scene", () => {

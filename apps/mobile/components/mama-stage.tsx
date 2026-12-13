@@ -8,8 +8,7 @@ import { Text } from "@/components/ui/text";
 import { colors } from "@/lib/design-tokens";
 import { REACTION_TTL_MS, reactionExpired } from "@/lib/mama-director";
 import { mamaAiHref } from "@/lib/mama-chat";
-import type { MamaPose } from "@/lib/mama-poses";
-import { chatState, mamaLook } from "@/lib/mama-state-machine";
+import { chatState, type MamaState } from "@/lib/mama-state-machine";
 import {
   artTransform,
   boxOffset,
@@ -52,7 +51,7 @@ type Frame = {
   origin: { x: number; y: number };
 };
 type Target =
-  { mode: "off" } | { mode: "dock" | "hero"; rect: MamaRect; pose: MamaPose };
+  { mode: "off" } | { mode: "dock" | "hero"; rect: MamaRect; state: MamaState };
 
 const FLIGHT = { duration: MAMA_FLIGHT_MS, easing: Easing.out(Easing.cubic) };
 const FADE_MS = 160;
@@ -118,10 +117,10 @@ function Stage() {
       return {
         mode: "hero",
         rect: heroRect(scene, frame.origin),
-        pose: scene.pose,
+        state: scene.state,
       };
     }
-    return { mode: "dock", rect: dockRect(frame, bottom), pose: mamaLook("idle").pose };
+    return { mode: "dock", rect: dockRect(frame, bottom), state: "idle" };
   }, [frame, shownMode, scene, bottom]);
 
   const x = useSharedValue(0);
@@ -199,18 +198,16 @@ function Stage() {
   // Reactions play only in the dock, and not over the chat. A hero or a hidden screen keeps its own pose.
   const playing = docked && !bubbleOpen ? reaction : null;
   const lastMessage = messages.at(-1);
-  const pose: MamaPose = chatting
-    ? mamaLook(
-        chatState({
-          thinking,
-          lastFailed: lastMessage?.role === "mama" && lastMessage.status === "failed",
-        }),
-      ).pose
+  const mamaState: MamaState = chatting
+    ? chatState({
+        thinking,
+        lastFailed: lastMessage?.role === "mama" && lastMessage.status === "failed",
+      })
     : playing
-      ? playing.pose
+      ? playing.state
       : target.mode === "off"
-        ? mamaLook("idle").pose
-        : target.pose;
+        ? "idle"
+        : target.state;
 
   const closeBubble = () => {
     Keyboard.dismiss();
@@ -336,8 +333,8 @@ function Stage() {
                 onAnimationFinish={
                   playing ? () => finishReaction(playing.id) : undefined
                 }
-                pose={pose}
                 size={MAMA_ART_SIZE}
+                state={mamaState}
               />
             </Animated.View>
           )}
@@ -406,7 +403,7 @@ function useHeroDelay(
   const delayMs = scene.placement === "hero" ? (scene.delayMs ?? 0) : 0;
   const heroKey =
     mode === "hero" && scene.placement === "hero"
-      ? `${scene.pose}:${scene.size}`
+      ? `${scene.state}:${scene.size}`
       : null;
   const [elapsed, setElapsed] = useState<string | null>(null);
 

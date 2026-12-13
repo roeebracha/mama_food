@@ -3,7 +3,6 @@ import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
 import { siteName, STARTER_QUESTIONS, type ChatMessage } from "@/lib/mama-chat";
-import { mamaLook } from "@/lib/mama-state-machine";
 import { cn } from "@/lib/utils";
 import type { SavedRecipeMatch, WebRecipe } from "@mama/shared";
 import { router } from "expo-router";
@@ -45,7 +44,7 @@ export function ChatMessageView({
         accessibilityLiveRegion="polite"
         className="bg-card border-border flex-row items-center gap-2 self-start rounded-lg rounded-es-sm border px-3 py-2"
       >
-        {thinkingMama ? <Mama delayMs={0} pose={mamaLook("chatting").pose} size={40} /> : null}
+        {thinkingMama ? <Mama delayMs={0} size={40} state="chatting" /> : null}
         <Text className="text-muted-foreground">מאמא חושבת…</Text>
       </View>
     );

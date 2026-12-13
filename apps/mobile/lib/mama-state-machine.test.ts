@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { readFileSync } from "node:fs";
+
 import { mamaPlaysOnce, mamaPoses } from "./mama-poses";
 import {
   chatState,
@@ -56,6 +58,26 @@ describe("the state table", () => {
   it("keeps errors apart: oops for our side, confused for the input", () => {
     expect(mamaLook("system_error").pose).toBe("oops");
     expect(mamaLook("input_error").pose).toBe("confused");
+  });
+});
+
+describe("the pose boundary", () => {
+  it("keeps poses inside components/mama.tsx: no other component picks or imports one", () => {
+    const files = [
+      "../components/mama-stage.tsx",
+      "../components/mama-slot.tsx",
+      "../components/mama-chat-thread.tsx",
+      "../components/mama-bubble.tsx",
+      "../components/mama-provider.tsx",
+      "../app/(tabs)/mama-ai.tsx",
+      "../app/(tabs)/index.tsx",
+      "../app/(tabs)/recipes.tsx",
+      "../app/add/processing.tsx",
+    ];
+    for (const file of files) {
+      const source = readFileSync(new URL(file, import.meta.url), "utf8");
+      expect(source, file).not.toMatch(/\bMamaPose\b|\.pose\b|\bpose=|\bpose:/);
+    }
   });
 });
 
