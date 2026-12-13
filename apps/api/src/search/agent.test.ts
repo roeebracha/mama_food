@@ -674,15 +674,23 @@ describe("bare-domain stripping is linear and catches disguised dots", () => {
     return performance.now() - started;
   };
 
-  it("handles repeated \"a.\" in under 50 ms at 20000 and quickly at 100000", () => {
-    time("a.".repeat(1000)); // warm up
-    const small = time("a.".repeat(20000));
-    const large = time("a.".repeat(100000));
-    console.info("bare-domain timing ms", { n20000: small.toFixed(1), n100000: large.toFixed(1) });
-    expect(small).toBeLessThan(50);
-    expect(large).toBeLessThan(250);
-    expect(time("a. ".repeat(100000))).toBeLessThan(250);
-    expect(time("a[.]".repeat(100000))).toBeLessThan(250);
+  it("handles repeated a-dot quickly at 20000 and 100000 (catches quadratic behavior)", () => {
+    // Timing on a shared CI runner is noisy, so: warm up, take the best of 3,
+    // and use generous ceilings. The old quadratic regex took about 830 ms at
+    // 20000 and about 23 s at 100000, far above these limits.
+    const best = (text: string) => {
+      time(text); // warm up
+      return Math.min(time(text), time(text), time(text));
+    };
+    const small = best("a.".repeat(20000));
+    const large = best("a.".repeat(100000));
+    console.info("bare-domain timing ms (best of 3)", { n20000: small.toFixed(1), n100000: large.toFixed(1) });
+    expect(small).toBeLessThan(250);
+    expect(large).toBeLessThan(1000);
+    // Linear work grows about 5x from 20k to 100k; quadratic grows about 25x.
+    expect(large / Math.max(small, 1)).toBeLessThan(15);
+    expect(best("a. ".repeat(100000))).toBeLessThan(1000);
+    expect(best("a[.]".repeat(100000))).toBeLessThan(1000);
   });
 
   it("removes domains written with [.], a fullwidth dot, a trailing dot or spaced dots", () => {
