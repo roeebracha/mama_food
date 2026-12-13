@@ -20,7 +20,8 @@ export type LibraryStore = {
   ): Promise<"ok" | "missing" | "duplicate">;
   deleteCategory(caller: Caller, id: string): Promise<"ok" | "missing" | "in-use">;
   bootstrap(caller: Caller, starters: readonly { name: string; sortOrder: number }[]): Promise<Category[]>;
-  listRecipes(caller: Caller): Promise<Recipe[]>;
+  /** With `limit`, at most that many recipes (newest first), applied by the query itself. */
+  listRecipes(caller: Caller, options?: { limit?: number }): Promise<Recipe[]>;
   getRecipe(caller: Caller, id: string): Promise<Recipe | null>;
   saveRecipe(caller: Caller, recipe: Recipe): Promise<Recipe | "unknown-category">;
   deleteRecipe(caller: Caller, id: string): Promise<boolean>;
