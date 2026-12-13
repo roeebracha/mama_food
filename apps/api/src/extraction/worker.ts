@@ -41,16 +41,56 @@ function defaultLog(message: string, error: unknown): void {
 /**
  * What a log may keep of an error: its name and message. The error object
  * itself is not logged, because a model provider's error can carry the
- * request body (the photo or page text) and the raw response.
+ * request body (the photo or page text) and the raw response. The name and
+ * message are scrubbed of secret-looking text before they are logged.
  */
 export function errorSummary(error: unknown): { name: string; message: string } {
   if (error instanceof Error) {
-    return { name: error.name, message: error.message.slice(0, 500) };
+    return { name: redactSecrets(error.name), message: redactSecrets(error.message) };
   }
   return {
     name: typeof error,
-    message: typeof error === "string" ? error.slice(0, 500) : "(not an Error)",
+    message: typeof error === "string" ? redactSecrets(error) : "(not an Error)",
   };
+}
+
+const REDACTED = "[REDACTED]";
+const LOG_TEXT_LIMIT = 500;
+/**
+ * How much of a log text is scanned for secrets. Larger than the limit, so a
+ * secret that starts before the 500-character cut but runs past it is still
+ * seen whole and replaced, instead of leaving a piece that is too short to
+ * recognize.
+ */
+const REDACT_SCAN_LIMIT = 4096;
+
+/**
+ * Each pattern is a single forward scan with no nested quantifiers, so it
+ * runs in linear time on any input. Order matters: the labelled forms go
+ * first so their whole value is replaced.
+ */
+const SECRET_PATTERNS: readonly RegExp[] = [
+  // Authorization: <value> or authorization=<value>, with an optional scheme word.
+  /\bauthorization["']?\s*[:=]\s*["']?(?:(?:bearer|basic|digest)\s+)?[^\s"',;]+/gi,
+  // Bearer <token>
+  /\bbearer\s+[^\s"',;]+/gi,
+  // scheme://user:pass@host, including postgres:// and postgresql://
+  /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]*:[^\s/@]*@/gi,
+  // sk-..., sk_live_..., sk-proj-... and similar keys
+  /\bsk[-_][A-Za-z0-9_-]{4,}/gi,
+  // long hex tokens
+  /\b[0-9a-f]{32,}\b/gi,
+  // long base64 or base64url tokens
+  /[A-Za-z0-9+/_-]{32,}={0,2}/g,
+];
+
+/** Replaces secret-looking text with [REDACTED] and cuts the result to 500 characters. */
+export function redactSecrets(value: string): string {
+  let text = value.length > REDACT_SCAN_LIMIT ? value.slice(0, REDACT_SCAN_LIMIT) : value;
+  for (const pattern of SECRET_PATTERNS) {
+    text = text.replace(pattern, REDACTED);
+  }
+  return text.length > LOG_TEXT_LIMIT ? text.slice(0, LOG_TEXT_LIMIT) : text;
 }
 
 /** What the model is given: the photo's bytes, or the page as text. */
@@ -194,7 +234,10 @@ export async function runScheduledExtraction(input: {
       bytes = await input.readImage(input.caller.jwt, path);
     } catch (error) {
       const transient = error instanceof RecipeImageReadError && error.transient;
-      log(transient ? "extraction image read failed (transient)" : "extraction image read failed", error);
+      log(
+        transient ? "extraction image read failed (transient)" : "extraction image read failed",
+        errorSummary(error),
+      );
       const current = (await input.store.getJob(input.caller, input.job.id)) ?? processing;
       if (current.status === "done" || current.status === "failed") {
         return current;
