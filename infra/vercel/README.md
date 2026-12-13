@@ -11,6 +11,23 @@ exist.
 | `project.tf` | Root Directory, framework preset (none), Node version, the Git connection |
 | `environment.tf` | Variables this repository owns: `EXTRACTION_MODEL`, `SEARCH_AGENT_MODEL` |
 
+## Environment variables the API reads
+
+| Variable | On Vercel | Set by | If missing |
+| --- | --- | --- | --- |
+| `EXTRACTION_MODEL` | `google/gemini-3.5-flash`, production only | Terraform (`environment.tf`) | Every extraction job fails with the generic Hebrew message; the API log says `extraction failed: EXTRACTION_MODEL is not set` and the startup log warns `extraction config: EXTRACTION_MODEL is not set` (MAM-5) |
+| `SEARCH_AGENT_MODEL` | `google/gemini-3.5-flash`, production only | Terraform (`environment.tf`) | `POST /v1/search` answers 503 |
+| `AI_GATEWAY_API_KEY` | Not set, on purpose | Nobody | The AI SDK falls back to the deployment's OIDC token (`@ai-sdk/gateway` tries `apiKey`, then `AI_GATEWAY_API_KEY`, then OIDC). Confirmed only by the first production extraction; if it fails with an auth error, add the key as a sensitive variable (ADR-028) |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Set | Supabase integration | Without `SUPABASE_URL` or `SUPABASE_ANON_KEY`, every `/v1/*` request answers 401 |
+| `EXTRACTION_MODEL_TIMEOUT_MS`, `EXTRACTION_RATE_LIMIT`, `EXTRACTION_RATE_WINDOW_SECONDS`, `EXTRACTION_PAGE_TIMEOUT_MS`, `EXTRACTION_PAGE_MAX_BYTES`, `EXTRACTION_PAGE_MAX_CHARS`, `AI_GATEWAY_BASE_URL` | Not set | Nobody; the code defaults apply | Defaults: see `.env.example` |
+
+Both model ids target `production` only. A preview deployment does not get
+them, so extraction and mamaAI search do not work on previews unless the
+variables are also added for `preview`.
+
+Locally there is no OIDC token, so `apps/api/.env.local` needs
+`AI_GATEWAY_API_KEY`, `EXTRACTION_MODEL` and `SEARCH_AGENT_MODEL`.
+
 The Supabase integration owns `SUPABASE_*`, `POSTGRES_*` and
 `NEXT_PUBLIC_SUPABASE_*`. They are not managed here.
 

@@ -10,6 +10,10 @@
 # expected to use the deployment's OIDC token. The first production extraction
 # after apply confirms it; if it fails with an auth error, the key comes back
 # as a sensitive variable (ADR-028).
+#
+# Both model ids target production only. Preview deployments do not get them.
+# The optional tuning variables (EXTRACTION_MODEL_TIMEOUT_MS, EXTRACTION_RATE_*,
+# EXTRACTION_PAGE_*) are not set here; the code defaults apply. See README.md.
 
 locals {
   production_variables = {

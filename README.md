@@ -76,6 +76,9 @@ AI_GATEWAY_API_KEY=המפתח-כאן
 ```
 
 `EXTRACTION_MODEL` כבר מוגדר בדוגמה כ-`google/gemini-3.5-flash`. המפתח לא נכנס לגיט.
+המפתח נדרש בהרצה מקומית, כי אין כאן OIDC token של Vercel. בלעדיו הפענוח נכשל.
+כדי שמאמא תענה בצ'אט (mamaAI), צריך גם `SEARCH_AGENT_MODEL`. הוא כבר מוגדר בדוגמה כ-`google/gemini-3.5-flash`. בלעדיו הצ'אט מחזיר "מאמא עוד לא מוכנה לשיחה".
+בפרודקשן המשתנים האלה מנוהלים ב-`infra/vercel` (ADR-028), ו-`AI_GATEWAY_API_KEY` לא מוגדר שם.
 אחרי ההדבקה, עוצרים את `pnpm dev` עם `Ctrl+C` ומריצים שוב `pnpm dev` או `pnpm dev:phone`.
 יוצרים מתכון מתמונה באפליקציה. העבודה רצה על ה-API המקומי.
 
