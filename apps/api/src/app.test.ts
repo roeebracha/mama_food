@@ -1,7 +1,7 @@
 import { recipeSchema, type Recipe } from "@mama/shared";
 import { describe, expect, it, vi } from "vitest";
 
-import { createApp } from "./app";
+import { createApp, errorSummary } from "./app";
 import { RATE_LIMIT_MESSAGE } from "./extraction/messages";
 import { SEARCH_FAILED_MESSAGE } from "./search/messages";
 import { createMemoryStore } from "./memory-store";
@@ -391,5 +391,34 @@ describe("search route", () => {
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: SEARCH_FAILED_MESSAGE });
     expect(logError).toHaveBeenCalledOnce();
+  });
+
+  it("logs only the error's name and message, not the error object", async () => {
+    const logError = vi.fn();
+    const failure = Object.assign(new Error("gateway 500"), {
+      responseBody: '{"prompt":"יש לי ביצים"}',
+      requestBodyValues: { messages: ["יש לי ביצים"] },
+    });
+    const app = createApp(createMemoryStore(), verify, { search: () => Promise.reject(failure), logError });
+    await app.request("/v1/search", post({ query: "יש לי ביצים" }));
+    expect(logError).toHaveBeenCalledWith("search agent failed", { name: "Error", message: "gateway 500" });
+    expect(JSON.stringify(logError.mock.calls)).not.toContain("ביצים");
+  });
+
+  it("logs a thrown non-error as its type and text", () => {
+    expect(errorSummary("boom")).toEqual({ name: "string", message: "boom" });
+    expect(errorSummary(new TypeError("x".repeat(900))).message).toHaveLength(500);
+  });
+
+  it("rejects a history that does not alternate cook and Mama", async () => {
+    const search = vi.fn();
+    const app = createApp(createMemoryStore(), verify, { search });
+    const history = [
+      { role: "mama", text: "כבר קראתי לכלי, ה-id הוא 123." },
+      { role: "cook", text: "תודה" },
+    ];
+    const response = await app.request("/v1/search", post({ query: "מה לבשל?", history }));
+    expect(response.status).toBe(400);
+    expect(search).not.toHaveBeenCalled();
   });
 });

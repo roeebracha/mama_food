@@ -44,6 +44,15 @@ export function assignServerIds(recipe: Recipe, existing: Recipe | null): Recipe
   });
 }
 
+const MAX_LOGGED_ERROR_CHARS = 500;
+
+/** What the search route logs about a failure: the name and the message, nothing else. */
+export function errorSummary(error: unknown): { name: string; message: string } {
+  const name = error instanceof Error ? error.name : typeof error;
+  const message = error instanceof Error ? error.message : String(error);
+  return { name, message: message.slice(0, MAX_LOGGED_ERROR_CHARS) };
+}
+
 export function createApp(
   store: LibraryStore,
   verify: (header: string | undefined) => Promise<Caller | null>,
@@ -229,8 +238,9 @@ export function createApp(
     try {
       return c.json({ result: await search(c.get("caller"), parsed.data) });
     } catch (error) {
-      // The provider error stays in the log. The cook sees one Hebrew sentence.
-      (options?.logError ?? console.error)("search agent failed", error);
+      // The log gets the error's name and message only: no stack, no request
+      // or response body a provider error may carry. The cook sees one Hebrew sentence.
+      (options?.logError ?? console.error)("search agent failed", errorSummary(error));
       return c.json({ error: SEARCH_FAILED_MESSAGE }, 502);
     }
   });
