@@ -122,7 +122,7 @@ describe("extraction worker", () => {
       imageId: "img",
       path: "users/user-a/note.jpg",
     });
-    const logged: string[] = [];
+    const logged: { message: string; detail: unknown }[] = [];
     const failed = await runExtractionJob({
       store,
       caller,
@@ -132,13 +132,80 @@ describe("extraction worker", () => {
       callModel: async () => {
         throw new Error("should not be called");
       },
-      log: (message) => {
-        logged.push(message);
+      log: (message, detail) => {
+        logged.push({ message, detail });
       },
     });
     expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
     expect(failed.error).not.toContain("EXTRACTION_MODEL");
-    expect(logged).toEqual(["EXTRACTION_MODEL is unset"]);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.message).toBe("extraction failed: EXTRACTION_MODEL is not set");
+    expect(logged[0]?.detail).toMatchObject({
+      jobId: started.id,
+      reason: "model-not-configured",
+      missingEnv: ["EXTRACTION_MODEL"],
+    });
+  });
+
+  it("logs a reason code after the raw error when the gateway rejects the key", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    const logged: { message: string; detail: unknown }[] = [];
+    const rejected = Object.assign(new Error("Unauthenticated sk-live-secret"), {
+      name: "GatewayAuthenticationError",
+      statusCode: 401,
+    });
+    const failed = await runExtractionJob({
+      store,
+      caller,
+      job: started,
+      source: { kind: "image" as const, bytes: new Uint8Array([1]) },
+      modelId: "test-model",
+      callModel: async () => {
+        throw rejected;
+      },
+      log: (message, detail) => {
+        logged.push({ message, detail });
+      },
+    });
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
+    expect(logged[0]?.detail).toBe(rejected);
+    expect(logged[1]?.message).toContain("AI Gateway rejected the credentials");
+    expect(logged[1]?.detail).toMatchObject({
+      jobId: started.id,
+      reason: "gateway-auth",
+      errorName: "GatewayAuthenticationError",
+      statusCode: 401,
+    });
+    expect(JSON.stringify(logged[1])).not.toContain("sk-live-secret");
+    expect(JSON.stringify(failed)).not.toContain("GatewayAuthenticationError");
+  });
+
+  it("logs a timeout reason code for a link job too", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, { sourceType: "link", sourceUrl: "https://example.com/r" });
+    const logged: { message: string; detail: unknown }[] = [];
+    const timeout = Object.assign(new Error("aborted"), { name: "TimeoutError" });
+    const failed = await runExtractionJob({
+      store,
+      caller,
+      job: started,
+      source: { kind: "page" as const, text: "x".repeat(300), url: "https://example.com/r" },
+      modelId: "test-model",
+      callModel: async () => {
+        throw timeout;
+      },
+      log: (message, detail) => {
+        logged.push({ message, detail });
+      },
+    });
+    expect(failed.status).toBe("failed");
+    expect(logged.at(-1)?.detail).toMatchObject({ jobId: started.id, reason: "model-timeout" });
   });
 
   it("fails with the generic Hebrew message and logs a model timeout", async () => {

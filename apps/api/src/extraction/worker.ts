@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 
 import type { Caller, LibraryStore } from "../store";
 import { draftFromModel, failJob, finishJob } from "./draft";
+import { classifyModelFailure, failureDiagnostic, failureLine } from "./failure";
 import { RecipeImageReadError } from "./image-read";
 import { extractionModelTimeoutMs, pageFetchLimitsFromEnv, type PageFetchLimits } from "./limits";
 import {
@@ -105,7 +106,11 @@ export async function runExtractionJob(input: {
   const modelFailure =
     input.job.sourceType === "link" ? PAGE_EXTRACTION_FAILED_MESSAGE : EXTRACTION_FAILED_MESSAGE;
   if (!input.modelId) {
-    log("EXTRACTION_MODEL is unset", new Error("EXTRACTION_MODEL is unset"));
+    // Names only. The line says which variable to set; no value is read.
+    log(
+      failureLine("model-not-configured"),
+      failureDiagnostic({ jobId: input.job.id, reason: "model-not-configured" }),
+    );
     const failed = failJob(processing, modelFailure);
     await input.store.saveJob(input.caller, failed);
     return failed;
@@ -133,6 +138,11 @@ export async function runExtractionJob(input: {
           : "extraction model call failed",
       error,
     );
+    // Second line: a reason code and the job id, so a failure can be told
+    // apart in the log without reading the raw error. The cook still sees
+    // only the generic sentence.
+    const reason = classifyModelFailure(error);
+    log(failureLine(reason), failureDiagnostic({ jobId: input.job.id, reason, error }));
     const failed = failJob(processing, modelFailure);
     await input.store.saveJob(input.caller, failed);
     return failed;
