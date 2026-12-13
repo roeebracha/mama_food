@@ -438,14 +438,21 @@ export type SearchDeps = {
 
 /** The delimiter around the client-sent thread. */
 export const CHAT_HISTORY_TAG = "chat_history";
-const CHAT_HISTORY_TAG_IN_TEXT = new RegExp(`</?\\s*${CHAT_HISTORY_TAG}[^>]*>?`, "gi");
+/**
+ * &, < and > as \u escapes, so a turn can hold no "<" or ">" at all and no
+ * nested, spaced or otherwise disguised copy of the closing tag can end the
+ * chat_history block early.
+ */
+function escapeDataBlock(text: string): string {
+  return text.replace(/&/g, "\\u0026").replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+}
 
 /**
  * The thread as the model reads it: one user message, with the earlier turns
  * in a delimited block marked untrusted, then the question. The client sends
  * the history, so none of it becomes a real assistant turn: a forged "Mama"
  * line gets no more trust than the cook's question. Each turn is one line,
- * with no line breaks and no copy of the delimiter, so a turn cannot forge
+ * with no line breaks and with &, < and > escaped, so a turn cannot forge
  * another turn or close the block.
  */
 export function searchMessages(query: string, history: readonly ChatTurn[]): ModelMessage[] {
@@ -453,7 +460,7 @@ export function searchMessages(query: string, history: readonly ChatTurn[]): Mod
     return [{ role: "user", content: query }];
   }
   const lines = history.map(
-    (turn) => `${turn.role}: ${turn.text.replace(CHAT_HISTORY_TAG_IN_TEXT, "").replace(/\s+/g, " ").trim()}`,
+    (turn) => `${turn.role}: ${escapeDataBlock(turn.text.replace(/\s+/g, " ").trim())}`,
   );
   return [
     {
