@@ -1,5 +1,6 @@
 import type { ExtractionStatus } from "@mama/shared";
 
+import type { ExtractionFailureKind } from "./extraction/failure";
 import type { MamaPose } from "./mama-poses";
 
 /**
@@ -20,8 +21,8 @@ export type MamaState =
   | "photo.sent"
   /** A photo or a page is being read. */
   | "extracting"
-  /** Reading has run long enough that it is the last stretch. */
-  | "extracting.finishing"
+  /** Reading has run long: Mama is still at it, and says so without promising when it ends. */
+  | "extracting.long"
   /** A search or filter found nothing. */
   | "searching"
   /** Nothing here yet, and nothing on screen to point at. */
@@ -50,7 +51,8 @@ export const MAMA_LOOKS: Record<MamaState, MamaLook> = {
   loading: { pose: "stir", line: "רגע, אני מערבבת…" },
   "photo.sent": { pose: "snap", line: "צילמתי!" },
   extracting: { pose: "read", line: "קוראת את המתכון…" },
-  "extracting.finishing": { pose: "taste", line: "עוד רגע, טועמת…" },
+  // The server reports no progress, so this cannot say "almost done": it stays true on a slow job.
+  "extracting.long": { pose: "taste", line: "עדיין עובדת על זה…" },
   searching: { pose: "search", line: "מחפשת…" },
   empty: { pose: "sleep", line: "עוד אין פה מתכונים" },
   coach: { pose: "point", line: "לחצו כאן כדי להוסיף מתכון" },
@@ -70,10 +72,21 @@ export function mamaLook(state: MamaState): MamaLook {
 }
 
 /**
- * The server reports no progress inside a job, so after this long in `processing` Mama
- * switches from reading to tasting: the last stretch (design/patterns/LoadingState.md).
+ * A job exposes only its status (queued, processing, done, failed) and two timestamps, no
+ * progress, so there is nothing real to tie "tasting" to. After this long in `processing` Mama
+ * switches from reading to tasting, and her line says she is still working, not that she is
+ * nearly done (design/patterns/LoadingState.md).
  */
-export const EXTRACTION_FINISHING_AFTER_MS = 4000;
+export const EXTRACTION_LONG_AFTER_MS = 4000;
+
+/**
+ * How long until the screen must re-render for Mama to taste, from when it first saw the job
+ * processing: null before that, 0 once it is time. The screen sets a timer for this instead of
+ * waiting for the next poll.
+ */
+export function msUntilLongWait(processingSince: number | null, now: number): number | null {
+  return processingSince === null ? null : Math.max(0, EXTRACTION_LONG_AFTER_MS - (now - processingSince));
+}
 
 /** Mama's state on the processing screen. */
 export function extractionState(job: {
@@ -82,20 +95,26 @@ export function extractionState(job: {
   fromPage: boolean;
   /** How long the screen has seen the job in `processing`; 0 before that. */
   processingForMs: number;
+  /** Whose fault a failed job was (lib/extraction/failure.ts). The input's unless it says otherwise. */
+  failureKind?: ExtractionFailureKind;
+  /** The screen could not reach the server for several polls in a row. The job may be fine. */
+  connectionLost?: boolean;
 }): MamaState {
+  if (job.connectionLost && job.status !== "done" && job.status !== "failed") {
+    return "system_error";
+  }
   switch (job.status) {
     case "queued":
       // A page was not photographed, so it gets no snap.
       return job.fromPage ? "extracting" : "photo.sent";
     case "processing":
-      return job.processingForMs >= EXTRACTION_FINISHING_AFTER_MS ? "extracting.finishing" : "extracting";
+      return job.processingForMs >= EXTRACTION_LONG_AFTER_MS ? "extracting.long" : "extracting";
     case "done":
       // Shown only for the moment before the screen moves to review.
-      return "extracting.finishing";
+      return "extracting.long";
     case "failed":
-      // A failed job does not yet say whether the input or our system failed; until it
-      // does (a follow-up to MAM-3), every failure is shown as the input's.
-      return "input_error";
+      // Whose fault it was: our side or the network is `oops` with a retry, the input is `confused`.
+      return job.failureKind === "system" ? "system_error" : "input_error";
   }
 }
 
