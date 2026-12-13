@@ -1,7 +1,11 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { fetch as undiciFetch, type Dispatcher } from "undici";
 import { describe, expect, it } from "vitest";
 
 import { PAGE_MAX_HOPS, type PageFetchLimits } from "./limits";
-import { fetchRecipePage, PageFetchError } from "./page-fetch";
+import { createPinnedDispatcher, fetchRecipePage, PageFetchError, pinnedLookup } from "./page-fetch";
 
 const limits: PageFetchLimits = {
   timeoutMs: 1_000,
@@ -201,5 +205,168 @@ describe("fetchRecipePage", () => {
       }),
     );
     expect(broken).toBe("unreadable");
+  });
+});
+
+describe("pinning the connection to the validated address (DNS rebinding)", () => {
+  /** A stand-in client that records what it was pinned to and whether it was torn down. */
+  function spyDispatchers() {
+    const made: { addresses: readonly string[]; destroyed: boolean; dispatcher: Dispatcher }[] = [];
+    const createDispatcher = (addresses: readonly string[]): Dispatcher => {
+      const entry = {
+        addresses,
+        destroyed: false,
+        dispatcher: {
+          destroy: async () => {
+            entry.destroyed = true;
+          },
+        } as unknown as Dispatcher,
+      };
+      made.push(entry);
+      return entry.dispatcher;
+    };
+    return { made, createDispatcher };
+  }
+
+  it("connects through a client pinned to the addresses it validated, and resolves the name once", async () => {
+    const { made, createDispatcher } = spyDispatchers();
+    const asked: string[] = [];
+    const used: unknown[] = [];
+    await fetchRecipePage({
+      url: "https://example.com/recipe",
+      limits,
+      createDispatcher,
+      lookup: async (hostname) => {
+        asked.push(hostname);
+        return [{ address: "93.184.216.34" }, { address: "2606:2800:220:1::1" }];
+      },
+      fetchImpl: async (_input, init) => {
+        used.push((init as { dispatcher?: unknown }).dispatcher);
+        return page("<h1>ok</h1>");
+      },
+    });
+    expect(asked).toEqual(["example.com"]);
+    expect(made).toHaveLength(1);
+    expect(made[0]!.addresses).toEqual(["93.184.216.34", "2606:2800:220:1::1"]);
+    expect(used).toEqual([made[0]!.dispatcher]);
+    expect(made[0]!.destroyed).toBe(true);
+  });
+
+  it("never lets the connection see a second DNS answer: a name that turns private after the check still reaches only the checked address", async () => {
+    const { made, createDispatcher } = spyDispatchers();
+    let calls = 0;
+    // The first answer is public and is what gets validated. A resolver that
+    // would answer 127.0.0.1 the second time is never asked again, and the
+    // client is pinned to the first answer.
+    const rebinding = async () => {
+      calls += 1;
+      return calls === 1 ? [{ address: "93.184.216.34" }] : [{ address: "127.0.0.1" }];
+    };
+    await fetchRecipePage({
+      url: "https://rebind.example/recipe",
+      limits,
+      createDispatcher,
+      lookup: rebinding,
+      fetchImpl: async () => page("<h1>ok</h1>"),
+    });
+    expect(calls).toBe(1);
+    expect(made.map((entry) => entry.addresses)).toEqual([["93.184.216.34"]]);
+  });
+
+  it("pins every redirect hop to the addresses validated for that hop's own host", async () => {
+    const { made, createDispatcher } = spyDispatchers();
+    const seen: { url: string; dispatcher: unknown }[] = [];
+    await fetchRecipePage({
+      url: "https://short.example/s/1",
+      limits,
+      createDispatcher,
+      lookup: async (hostname) => [
+        { address: hostname === "short.example" ? "203.0.114.7" : "198.51.101.9" },
+      ],
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        seen.push({ url, dispatcher: (init as { dispatcher?: unknown }).dispatcher });
+        return url.startsWith("https://short.example") ? redirect("https://long.example/recipe") : page("<h1>ok</h1>");
+      },
+    });
+    expect(made.map((entry) => entry.addresses)).toEqual([["203.0.114.7"], ["198.51.101.9"]]);
+    expect(seen.map((entry) => entry.url)).toEqual(["https://short.example/s/1", "https://long.example/recipe"]);
+    expect(seen[0]!.dispatcher).toBe(made[0]!.dispatcher);
+    expect(seen[1]!.dispatcher).toBe(made[1]!.dispatcher);
+    expect(made.every((entry) => entry.destroyed)).toBe(true);
+  });
+
+  it("builds no client for an address it refuses, and tears the client down when the fetch fails", async () => {
+    const refused = spyDispatchers();
+    await reason(
+      fetchRecipePage({
+        url: "https://rebind.example/recipe",
+        limits,
+        createDispatcher: refused.createDispatcher,
+        lookup: async () => [{ address: "::ffff:7f00:1" }],
+        fetchImpl: async () => page("<h1>no</h1>"),
+      }),
+    );
+    expect(refused.made).toHaveLength(0);
+
+    const failing = spyDispatchers();
+    const verdict = await reason(
+      fetchRecipePage({
+        url: "https://example.com/recipe",
+        limits,
+        createDispatcher: failing.createDispatcher,
+        lookup: publicLookup,
+        fetchImpl: async () => {
+          throw new Error("ECONNRESET");
+        },
+      }),
+    );
+    expect(verdict).toBe("unreadable");
+    expect(failing.made).toHaveLength(1);
+    expect(failing.made[0]!.destroyed).toBe(true);
+  });
+
+  it("answers the connect-time lookup with only the validated addresses, in both of Node's calling styles", async () => {
+    const lookup = pinnedLookup(["93.184.216.34", "2606:2800:220:1::1"]);
+    const single = await new Promise<[string, number]>((resolve, reject) => {
+      lookup("evil.example", {}, (error, address, family) =>
+        error ? reject(error) : resolve([address as string, family as number]),
+      );
+    });
+    expect(single).toEqual(["93.184.216.34", 4]);
+    const all = await new Promise<unknown>((resolve, reject) => {
+      (lookup as unknown as (h: string, o: object, cb: (e: Error | null, a: unknown) => void) => void)(
+        "evil.example",
+        { all: true },
+        (error, answers) => (error ? reject(error) : resolve(answers)),
+      );
+    });
+    expect(all).toEqual([
+      { address: "93.184.216.34", family: 4 },
+      { address: "2606:2800:220:1::1", family: 6 },
+    ]);
+  });
+
+  it("really connects to the pinned address while keeping the original host name in the Host header", async () => {
+    // A local server stands in for the validated address. The name below cannot
+    // be resolved (.invalid is reserved), so the only way the request arrives
+    // is through the pinned lookup, and the Host header must still say the name.
+    const hosts: (string | undefined)[] = [];
+    const server = createServer((request, response) => {
+      hosts.push(request.headers.host);
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end("<h1>pinned</h1>");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    const dispatcher = createPinnedDispatcher(["127.0.0.1"]);
+    try {
+      const response = await undiciFetch("http://pinned-name.invalid:" + port + "/recipe", { dispatcher });
+      expect(await response.text()).toBe("<h1>pinned</h1>");
+      expect(hosts).toEqual(["pinned-name.invalid:" + port]);
+    } finally {
+      await dispatcher.destroy();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
