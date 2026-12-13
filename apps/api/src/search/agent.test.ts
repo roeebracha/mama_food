@@ -743,6 +743,8 @@ describe("grounding scrub", () => {
     expect(result.answer).toBe("נסו שקשוקה.");
     expect(records[0]?.groundingViolations).toBe(1);
     expect(JSON.stringify(records)).not.toContain("x.co");
+  });
+});
 
 describe("the chat_history block cannot be closed from inside", () => {
   it("escapes &, < and > in turn text, so nested and spaced closing tags stay text", () => {

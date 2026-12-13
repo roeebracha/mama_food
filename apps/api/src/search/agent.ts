@@ -341,6 +341,22 @@ export function scrubAnswer(text: string): { answer: string; violations: number 
 }
 
 /**
+ * Splits buffered stream text into the sentences that are finished (followed
+ * by whitespace after . ! ? …, or by a line break, as in scrubAnswer) and the
+ * unfinished rest, which stays buffered until more text or the end arrives.
+ */
+export function takeFinishedSentences(buffer: string): { finished: string[]; rest: string } {
+  const boundary = /(?<=[.!?…])\s+|\n+/g;
+  const finished: string[] = [];
+  let last = 0;
+  for (let match = boundary.exec(buffer); match !== null; match = boundary.exec(buffer)) {
+    finished.push(buffer.slice(last, match.index));
+    last = match.index + match[0].length;
+  }
+  return { finished: finished.filter((sentence) => sentence.trim() !== ""), rest: buffer.slice(last) };
+}
+
+/**
  * Cards for the app, read from what the tools returned. First occurrence wins.
  * A name search returns candidates. When the agent then read one, the cook
  * asked about that one, so the other candidates are not shown.
@@ -451,15 +467,6 @@ export type SearchDeps = {
 
 /** The delimiter around the client-sent thread. */
 export const CHAT_HISTORY_TAG = "chat_history";
-/**
- * &, < and > as \u escapes, so a turn can hold no "<" or ">" at all and no
- * nested, spaced or otherwise disguised copy of the closing tag can end the
- * chat_history block early.
- */
-function escapeDataBlock(text: string): string {
-  return text.replace(/&/g, "\\u0026").replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
-}
-
 /**
  * The thread as the model reads it: one user message, with the earlier turns
  * in a delimited block marked untrusted, then the question. The client sends
@@ -610,7 +617,7 @@ export async function runSearchAgent(
 
 /**
  * The streaming run behind POST /v1/search/stream (ADR-029). Yields status
- * events around each tool, text deltas as the model writes, and exactly one
+ * events around each tool, text one scrubbed sentence at a time, and exactly one
  * terminal event: result (after the same scrub and completeSentences as the
  * JSON route, with the cards) or error (a Hebrew sentence). The client's
  * abort and the 45s timeout are combined with AbortSignal.any; an abort ends
@@ -631,6 +638,9 @@ export async function* streamSearchAgent(
   const timeout = AbortSignal.timeout(deps.timeoutMs ?? SEARCH_AGENT_TIMEOUT_MS);
   const abortSignal = deps.signal ? AbortSignal.any([deps.signal, timeout]) : timeout;
   const failed: SearchEvent = { type: "error", message: SEARCH_FAILED_MESSAGE, retryable: true };
+  // Text is held until its sentence ends, then scrubbed, so no URL or uuid
+  // reaches the client before the scrub (not even split across deltas).
+  let pending = "";
   try {
     const agent = createSearchAgent(store, caller, deps);
     const run = await agent.stream({ messages: searchMessages(request.query, history), abortSignal });
@@ -640,7 +650,15 @@ export async function* streamSearchAgent(
       } else if ((part.type === "tool-result" || part.type === "tool-error") && isSearchTool(part.toolName)) {
         yield { type: "status", tool: part.toolName, phase: "end" };
       } else if (part.type === "text-delta" && part.text !== "") {
-        yield { type: "text", delta: part.text };
+        pending += part.text;
+        const { finished, rest } = takeFinishedSentences(pending);
+        pending = rest;
+        for (const sentence of finished) {
+          const scrubbed = scrubAnswer(sentence);
+          if (scrubbed.answer !== "") {
+            yield { type: "text", delta: scrubbed.answer + " " };
+          }
+        }
       } else if (part.type === "error") {
         throw part.error;
       } else if (part.type === "abort") {
@@ -663,6 +681,12 @@ export async function* streamSearchAgent(
       // finishRun already logged the technical failure.
       yield failed;
       return;
+    }
+    // The last sentence has no trailing space: scrub it like the result does,
+    // and drop it when the token cap cut it off.
+    const tail = scrubAnswer(completeSentences(pending, finishReason === "length"));
+    if (tail.answer !== "") {
+      yield { type: "text", delta: tail.answer };
     }
     yield { type: "result", result };
   } catch {

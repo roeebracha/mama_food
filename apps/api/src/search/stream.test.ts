@@ -116,6 +116,39 @@ describe("streamSearchAgent", () => {
     expect(records).toEqual([expect.objectContaining({ ok: true, groundingViolations: 1, historyTurns: 0 })]);
   });
 
+  it("never streams a sentence with a URL or a uuid, even when it is split across deltas", async () => {
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step(
+          textParts("נסו שקשוקה. ", "המתכון ב-htt", "ps://evil.exa", "mple/x שווה. ", "מספר 11111111-1111-", "4111-8111-111111111111 הוא העוגה! ", "בתיאבון.", " ועוד חצי משפט"),
+          "stop",
+        ),
+      ],
+    });
+    const events = await collect(
+      streamSearchAgent(createMemoryStore(), cookA, { query: "מה לבשל?" }, { modelId: "m", model, webSearch: webSearch(), log: () => {} }),
+    );
+    const streamed = events.filter((event) => event.type === "text").map((event) => event.delta);
+    const all = streamed.join("");
+    expect(all).not.toMatch(/https?:|evil|11111111/);
+    expect(all).toContain("נסו שקשוקה.");
+    expect(all).toContain("בתיאבון.");
+    expect(all).toContain("ועוד חצי משפט");
+    // Each text event is whole, already scrubbed sentences.
+    for (const delta of streamed) {
+      expect(delta).toMatch(/[.!?…]\s*$|חצי משפט$/);
+    }
+    expect(events.at(-1)).toMatchObject({ type: "result", result: { answer: "נסו שקשוקה. בתיאבון. ועוד חצי משפט" } });
+  });
+
+  it("drops the unfinished last sentence from the stream when the token cap cut it off", async () => {
+    const model = new MockLanguageModelV4({ doStream: [step(textParts("נסו שקשוקה. ואז להוסיף עוד קצת"), "length")] });
+    const events = await collect(
+      streamSearchAgent(createMemoryStore(), cookA, { query: "מה לבשל?" }, { modelId: "m", model, webSearch: webSearch(), log: () => {} }),
+    );
+    expect(events.filter((event) => event.type === "text").map((event) => event.delta).join("")).toBe("נסו שקשוקה. ");
+  });
+
   it("ends with an error event, never a no-match result, when a tool throws", async () => {
     const store = createMemoryStore();
     vi.spyOn(store, "listRecipes").mockRejectedValue(new Error("postgres down"));
@@ -179,6 +212,8 @@ describe("streamSearchAgent", () => {
       },
     });
     const events: SearchEvent[] = [];
+    // Text is only sent once its sentence ends, so abort on a timer instead.
+    setTimeout(() => client.abort(), 10);
     for await (const event of streamSearchAgent(createMemoryStore(), cookA, { query: "מה לבשל?" }, {
       modelId: "m",
       model,
@@ -187,9 +222,6 @@ describe("streamSearchAgent", () => {
       signal: client.signal,
     })) {
       events.push(event);
-      if (event.type === "text") {
-        client.abort();
-      }
     }
     expect(seen?.aborted).toBe(true);
     expect(terminal(events)).toEqual([]);
