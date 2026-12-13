@@ -45,6 +45,7 @@ Runs the search agent on `SEARCH_AGENT_MODEL` through AI Gateway (ADR-024). If `
 - `history`: the earlier turns of the thread, oldest first. Optional, defaults to `[]`, so a client that sends only `query` still works.
   - Each turn is `{ "role": "cook" | "mama", "text": "..." }`, with `text` 1 to 500 characters.
   - At most 6 turns, and at most 2,000 characters in total across all turns.
+  - The turns must alternate, starting with `cook` and ending with `mama` (an even number of turns); otherwise the route answers 400 `{ "error": "invalid-query" }` (added by #73).
   - Over any limit is rejected with 400; the server does not trim. The phone trims first (`chatHistory` in `apps/mobile/lib/mama-chat.ts`): it sends only answered question/answer pairs, cuts a long turn at a word with "…", and drops the oldest pairs whole.
   - The server keeps no history. The phone sends it with every question.
 
@@ -62,7 +63,7 @@ The cards come from tool results, never from the model's text.
 
 | Status | Body | When |
 | --- | --- | --- |
-| 400 | `{ "error": "invalid-query" }` | The body is not JSON, `query` is missing or too long, or `history` breaks a limit |
+| 400 | `{ "error": "invalid-query" }` | The body is not JSON, `query` is missing or too long, or `history` breaks a limit or does not alternate `cook`/`mama` from `cook` to `mama` |
 | 401 | `{ "error": "unauthorized" }` | Missing or invalid token |
 | 502 | `{ "error": "החיפוש לא הצליח הפעם. נסו שוב." }` | The agent or the model failed |
 | 503 | `{ "error": "search-unavailable" }` | `SEARCH_AGENT_MODEL` is not set |
