@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { waitUntil } from "@vercel/functions";
 
 import { createApp } from "./app";
+import { reportExtractionConfigOnce } from "./extraction/config";
 import { callGatewayModel } from "./extraction/gateway";
 import { runScheduledExtraction } from "./extraction/worker";
 import { runSearchAgent } from "./search/agent";
@@ -42,6 +43,8 @@ export function retainBackgroundWork(
 }
 
 export function createProductionApp() {
+  // Names any missing model variable once per process, at startup or cold start.
+  reportExtractionConfigOnce();
   const store = createSupabaseStore(createServiceRoleDeleter());
   const searchModel = process.env.SEARCH_AGENT_MODEL?.trim();
   return createApp(store, verify, {
