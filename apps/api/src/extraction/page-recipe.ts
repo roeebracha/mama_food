@@ -10,8 +10,44 @@ import { modelRecipeSchema } from "./draft";
 
 export type ModelRecipe = ReturnType<typeof modelRecipeSchema.parse>;
 
-const JSON_LD_BLOCK =
-  /<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi;
+const SCRIPT_OPEN = /<script\b/gi;
+const SCRIPT_CLOSE = /<\/script>/gi;
+const JSON_LD_TYPE = /\btype\s*=\s*["']?application\/ld\+json/i;
+
+/**
+ * The text of every <script type="application/ld+json"> block, found in one
+ * forward pass. This was a single regular expression with two lazy gaps, and
+ * a page of repeated "<script " with no ">" (or no "</script>") made it
+ * rescan the rest of the page from each one, which is quadratic. Here an
+ * opening is judged only by the text up to its own ">", the search resumes
+ * after it, and a missing closer ends the scan.
+ */
+function jsonLdBodies(html: string): string[] {
+  const bodies: string[] = [];
+  SCRIPT_OPEN.lastIndex = 0;
+  for (;;) {
+    const open = SCRIPT_OPEN.exec(html);
+    if (!open) {
+      break;
+    }
+    const end = html.indexOf(">", open.index);
+    if (end === -1) {
+      break;
+    }
+    SCRIPT_OPEN.lastIndex = end + 1;
+    if (!JSON_LD_TYPE.test(html.slice(open.index, end))) {
+      continue;
+    }
+    SCRIPT_CLOSE.lastIndex = end + 1;
+    const close = SCRIPT_CLOSE.exec(html);
+    if (!close) {
+      break;
+    }
+    bodies.push(html.slice(end + 1, close.index));
+    SCRIPT_OPEN.lastIndex = close.index + close[0].length;
+  }
+  return bodies;
+}
 
 const HEBREW = /[֐-׿]/;
 
@@ -23,8 +59,8 @@ export function hasHebrew(value: string): boolean {
 export function jsonLdNodes(html: string): Record<string, unknown>[] {
   const nodes: Record<string, unknown>[] = [];
   const pending: unknown[] = [];
-  for (const match of html.matchAll(JSON_LD_BLOCK)) {
-    const body = (match[1] ?? "").trim();
+  for (const raw of jsonLdBodies(html)) {
+    const body = raw.trim();
     if (!body) {
       continue;
     }

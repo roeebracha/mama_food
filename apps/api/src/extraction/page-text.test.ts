@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { decodeEntities, textFromHtml } from "./page-text";
+import { decodeEntities, MAX_HTML_CHARS, textFromHtml } from "./page-text";
 
 describe("textFromHtml", () => {
   it("keeps the readable text and drops script and style blocks whole", () => {
@@ -37,5 +37,78 @@ describe("decodeEntities", () => {
 
   it("leaves something that is not an entity alone", () => {
     expect(decodeEntities("5 &gt; 3 &notareal; ok")).toBe("5 > 3 &notareal; ok");
+  });
+});
+
+describe("textFromHtml on hostile markup", () => {
+  // Each of these took minutes with the regular expressions this replaced
+  // (quadratic: every opening rescanned the rest of the page). A page may be
+  // up to 4 MB, so the inputs are sized to that.
+  const FOUR_MB = 4 * 1024 * 1024;
+
+  function seconds(run: () => unknown): number {
+    const started = performance.now();
+    run();
+    return (performance.now() - started) / 1000;
+  }
+
+  it("reads a page of unclosed script openers in linear time", () => {
+    const html = "<script>".repeat(FOUR_MB / 8) + "<p>שקשוקה</p>";
+    let text = "";
+    expect(seconds(() => (text = textFromHtml(html, 500)))).toBeLessThan(3);
+    expect(text).toBeTypeOf("string");
+  });
+
+  it("reads a page of unclosed comments in linear time", () => {
+    const html = "<!--".repeat(FOUR_MB / 4) + "<p>שקשוקה</p>";
+    expect(seconds(() => textFromHtml(html, 500))).toBeLessThan(3);
+  });
+
+  it("reads a page of '<' with no '>' in linear time", () => {
+    const html = "<a ".repeat(FOUR_MB / 3);
+    expect(seconds(() => textFromHtml(html, 500))).toBeLessThan(3);
+  });
+
+  it("reads a page of tags that never close the block they open in linear time", () => {
+    const html = "<style><script><svg><iframe>".repeat(FOUR_MB / 28) + "טקסט";
+    expect(seconds(() => textFromHtml(html, 500))).toBeLessThan(3);
+  });
+
+  it("reads a page of many small closed blocks in linear time", () => {
+    const html = "<script>x</script>".repeat(FOUR_MB / 18) + "<p>אחרון</p>";
+    let text = "";
+    expect(seconds(() => (text = textFromHtml(html, 500)))).toBeLessThan(3);
+    expect(text).toContain("אחרון");
+  });
+
+  it("does not read past the hard cap on what one page may feed it", () => {
+    const html = "<p>ראשון</p>" + " ".repeat(MAX_HTML_CHARS) + "<p>אחרי המגבלה</p>";
+    const text = textFromHtml(html, 500);
+    expect(text).toContain("ראשון");
+    expect(text).not.toContain("אחרי המגבלה");
+  });
+});
+
+describe("textFromHtml, the markup it has always handled", () => {
+  it("drops a block whatever the case of its tags", () => {
+    expect(textFromHtml("א<SCRIPT type=x>bad()</Script>ב", 100)).toBe("א ב");
+  });
+
+  it("drops comments, including one that closes late", () => {
+    expect(textFromHtml("א<!-- <p>נסתר</p> -->ב", 100)).toBe("א ב");
+  });
+
+  it("leaves an unclosed script opener as a tag and keeps the text after it", () => {
+    expect(textFromHtml("<script>עדיין טקסט", 100)).toBe("עדיין טקסט");
+  });
+
+  it("keeps a '<' that has no '>' after it", () => {
+    expect(textFromHtml("3 < 5", 100)).toBe("3 < 5");
+  });
+
+  it("breaks lines at headings, cells and sections", () => {
+    expect(textFromHtml("<h2>כותרת</h2>טקסט</td>תא</section>חלק", 100)).toBe(
+      "כותרת\nטקסט\nתא\nחלק",
+    );
   });
 });
