@@ -50,6 +50,10 @@ function stripMarkup(input: string): string {
   const html = input.length > MAX_HTML_CHARS ? input.slice(0, MAX_HTML_CHARS) : input;
   const out: string[] = [];
   const unclosed = new Set<string>();
+  // Set once a search for "-->" has failed: nothing later in the page can
+  // close a comment either, so later "<!--" are not searched again. Without
+  // this, "<!--a>" repeated made every opener rescan the rest of the page.
+  let noCommentEnd = false;
   let at = 0;
   while (at < html.length) {
     const open = html.indexOf("<", at);
@@ -59,7 +63,7 @@ function stripMarkup(input: string): string {
     }
     out.push(html.slice(at, open));
 
-    if (html.startsWith("<!--", open)) {
+    if (!noCommentEnd && html.startsWith("<!--", open)) {
       const end = html.indexOf("-->", open + 4);
       if (end !== -1) {
         out.push(" ");
@@ -67,6 +71,7 @@ function stripMarkup(input: string): string {
         continue;
       }
       // An unclosed comment is read as an ordinary tag, as before.
+      noCommentEnd = true;
     }
 
     const close = html.indexOf(">", open + 1);

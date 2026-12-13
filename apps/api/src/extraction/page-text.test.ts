@@ -64,6 +64,29 @@ describe("textFromHtml on hostile markup", () => {
     expect(seconds(() => textFromHtml(html, 500))).toBeLessThan(3);
   });
 
+  // A comment opener followed by a ">" but no "-->". The older test used
+  // "<!--" alone, which stops at the first opener because no ">" follows it,
+  // and missed this: each opener searched the rest of the page for "-->".
+  it.each([
+    ["<!--a>"],
+    ["<!--x>"],
+    ["<!--a->"],
+    ["<!-- -- >"],
+    ["<!-->"],
+    ["text <!--a> "],
+    ["<script><!--a>"],
+  ])("reads a page of %j, comment openers that never close, in linear time", (unit) => {
+    const html = unit.repeat(Math.floor(FOUR_MB / unit.length));
+    let text = "";
+    expect(seconds(() => (text = textFromHtml(html, 500)))).toBeLessThan(3);
+    expect(text).toBeTypeOf("string");
+  });
+
+  it("reads an unclosed comment as a tag and still drops comments that close", () => {
+    expect(textFromHtml("א<!-- פתוח >ב", 100)).toBe("א ב");
+    expect(textFromHtml("א<!-- נסתר -->ב<!-- גם נסתר -->ג", 100)).toBe("א ב ג");
+  });
+
   it("reads a page of '<' with no '>' in linear time", () => {
     const html = "<a ".repeat(FOUR_MB / 3);
     expect(seconds(() => textFromHtml(html, 500))).toBeLessThan(3);

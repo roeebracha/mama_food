@@ -227,6 +227,23 @@ describe("addressIsPublic, byte-level IPv4 and IPv6 ranges", () => {
     }
   });
 
+  it("refuses the IPv4-translated range ::ffff:0:0:0/96 (SIIT) in every spelling", () => {
+    for (const address of [
+      "::ffff:0:7f00:1",
+      "::ffff:0:127.0.0.1",
+      "::ffff:0:a9fe:a9fe",
+      "0:0:0:0:ffff:0:7f00:1",
+      "::FFFF:0:A9FE:A9FE",
+      "::ffff:0:808:808", // translated from a public IPv4 address: still refused
+      "::ffff:0:0:0",
+    ]) {
+      expect(addressIsPublic(address), address).toBe(false);
+    }
+    expect(checkWebAddress("http://[::ffff:0:7f00:1]/").ok).toBe(false);
+    // The neighbours of the range are judged as before.
+    expect(addressIsPublic("::ffff:8.8.8.8")).toBe(true);
+  });
+
   it("allows ordinary global IPv6 addresses, including ones next to a refused range", () => {
     for (const address of [
       "2606:2800:220:1::1",

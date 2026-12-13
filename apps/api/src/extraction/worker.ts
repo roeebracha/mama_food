@@ -38,6 +38,21 @@ function defaultLog(message: string, error: unknown): void {
   console.error(message, error);
 }
 
+/**
+ * What a log may keep of an error: its name and message. The error object
+ * itself is not logged, because a model provider's error can carry the
+ * request body (the photo or page text) and the raw response.
+ */
+export function errorSummary(error: unknown): { name: string; message: string } {
+  if (error instanceof Error) {
+    return { name: error.name, message: error.message.slice(0, 500) };
+  }
+  return {
+    name: typeof error,
+    message: typeof error === "string" ? error.slice(0, 500) : "(not an Error)",
+  };
+}
+
 /** What the model is given: the photo's bytes, or the page as text. */
 export type ModelSource =
   | { kind: "image"; bytes: Uint8Array; mediaType?: string }
@@ -143,7 +158,7 @@ export async function runExtractionJob(input: {
         : isModelTimeout(error)
           ? "extraction model call timed out"
           : "extraction model call failed",
-      error,
+      errorSummary(error),
     );
     const failed = failJob(processing, modelFailure);
     await input.store.saveJob(input.caller, failed);

@@ -63,6 +63,7 @@ const IPV4_BLOCKED: readonly Range[] = [
 
 const IPV6_BLOCKED: readonly Range[] = [
   ["::", 96], // unspecified, loopback, and the deprecated IPv4-compatible form
+  ["::ffff:0:0:0", 96], // IPv4-translated (SIIT): carries an IPv4 address we would not see
   ["64:ff9b::", 96], // NAT64: reaches an IPv4 address we would not see
   ["64:ff9b:1::", 48], // local-use NAT64
   ["100::", 64], // discard-only

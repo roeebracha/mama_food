@@ -9,7 +9,7 @@ import {
   IMAGE_NOT_FOUND_MESSAGE,
   IMAGE_READ_FAILED_MESSAGE,
 } from "./messages";
-import { runExtractionJob, runScheduledExtraction } from "./worker";
+import { errorSummary, runExtractionJob, runScheduledExtraction } from "./worker";
 
 const caller: Caller = { userId: "user-a", jwt: "token-a" };
 
@@ -111,8 +111,7 @@ describe("extraction worker", () => {
     });
     expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
     expect(JSON.stringify(failed)).not.toContain("sk-live-secret");
-    expect(logged[0]).toBeInstanceOf(Error);
-    expect((logged[0] as Error).message).toContain("sk-live-secret");
+    expect(logged[0]).toEqual({ name: "Error", message: "gateway 500 sk-live-secret and the prompt" });
   });
 
   it("does not show the model id name when EXTRACTION_MODEL is unset", async () => {
@@ -168,8 +167,51 @@ describe("extraction worker", () => {
     expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
     expect(JSON.stringify(failed)).not.toContain("aborted");
     expect(logged[0]?.message).toBe("extraction model call timed out");
-    expect(logged[0]?.error).toBe(timeout);
+    expect(logged[0]?.error).toEqual({ name: "TimeoutError", message: "The operation was aborted due to timeout" });
     expect((await store.getJob(caller, started.id))?.error).toBe(EXTRACTION_FAILED_MESSAGE);
+  });
+});
+
+describe("model call failure logging", () => {
+  it("logs only the error name and message, never the request body or response", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    const logged: unknown[] = [];
+    const providerError = Object.assign(new Error("gateway 400"), {
+      name: "AI_APICallError",
+      requestBodyValues: { prompt: "תוכן התמונה של המבשלת" },
+      responseBody: "raw provider response",
+    });
+    await runExtractionJob({
+      store,
+      caller,
+      job: started,
+      source: { kind: "image" as const, bytes: new Uint8Array([1]) },
+      modelId: "test-model",
+      callModel: async () => {
+        throw providerError;
+      },
+      log: (_message, error) => {
+        logged.push(error);
+      },
+    });
+    expect(logged).toEqual([{ name: "AI_APICallError", message: "gateway 400" }]);
+    const written = JSON.stringify(logged);
+    expect(written).not.toContain("תוכן התמונה");
+    expect(written).not.toContain("raw provider response");
+  });
+
+  it("summarizes something thrown that is not an Error without copying it", () => {
+    expect(errorSummary({ requestBodyValues: "secret" })).toEqual({
+      name: "object",
+      message: "(not an Error)",
+    });
+    expect(errorSummary("plain")).toEqual({ name: "string", message: "plain" });
+    expect(errorSummary(new Error("x".repeat(600))).message).toHaveLength(500);
   });
 });
 
