@@ -802,6 +802,22 @@ describe("grounding scrub", () => {
     expect(JSON.stringify(records)).not.toContain("x.co");
   });
 });
+describe("grounding scrub also catches www. links, bare domains and links split by a line break", () => {
+  it("drops sentences with www. links and bare domains with a path", () => {
+    expect(scrubAnswer("נסו שקשוקה. ראו www.evil.example לפרטים. בתיאבון.")).toEqual({ answer: "נסו שקשוקה. בתיאבון.", violations: 1 });
+    expect(scrubAnswer("נסו שקשוקה. ראו evil.example/x לפרטים.")).toEqual({ answer: "נסו שקשוקה.", violations: 1 });
+    expect(scrubAnswer("נסו שקשוקה. ראו evil[.]example/x.")).toEqual({ answer: "נסו שקשוקה.", violations: 1 });
+    expect(scrubAnswer("קחו 1.5 כוסות קמח.")).toEqual({ answer: "קחו 1.5 כוסות קמח.", violations: 0 });
+  });
+
+  it("drops a sentence whose link is split by a line break", () => {
+    expect(scrubAnswer("נסו שקשוקה.\nראו evil.\nexample/x עכשיו.\nבתיאבון.").answer).toBe("נסו שקשוקה. בתיאבון.");
+    expect(scrubAnswer("נסו שקשוקה.\nראו https://evil.\nexample/x עכשיו.").answer).toBe("נסו שקשוקה.");
+    // A normal line break between Hebrew sentences still separates them.
+    expect(scrubAnswer("נסו שקשוקה.\nבתיאבון.").answer).toBe("נסו שקשוקה. בתיאבון.");
+  });
+});
+
 
 describe("the chat_history block cannot be closed from inside", () => {
   it("escapes &, < and > in turn text, so nested and spaced closing tags stay text", () => {

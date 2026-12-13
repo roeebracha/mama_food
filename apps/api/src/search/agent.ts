@@ -420,17 +420,42 @@ export function completeSentences(text: string, cutOff: boolean): string {
   return end === -1 ? "" : trimmed.slice(0, end + 1);
 }
 
-const URL_OR_ID = /https?:\/\/|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const URL_OR_ID = /https?:\/\/|www\.|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/** True when the sentence holds a URL, a www. link, a bare domain with a path, or a uuid. */
+function hasLinkOrId(sentence: string): boolean {
+  return URL_OR_ID.test(sentence) || stripBareDomains(sentence, REMOVED_LINK) !== sentence;
+}
+
+/**
+ * A line break inside a link is not a sentence end: "evil.\nexample/x" or
+ * "https://evil.\nexample/x" would otherwise split the link into two
+ * sentences that each pass the scrub. A line break is joined (as a space is
+ * not needed) when the text before it ends in a URL-ish character
+ * (letter, digit, "-", "/", ":", ".") and the next line starts with a latin
+ * letter, digit, "/" or ".". Hebrew lines are unaffected.
+ */
+const BREAK_AFTER_LINK = /[a-z0-9/:.-][ \t]*$/i;
+const BREAK_BEFORE_LINK = /^[ \t]*[a-z0-9/.]/i;
+
+function joinLinkLineBreaks(text: string): string {
+  return text.replace(/[ \t]*\n+[ \t]*/g, (brk, offset: number, whole: string) => {
+    const before = whole.slice(0, offset);
+    const after = whole.slice(offset + brk.length);
+    return BREAK_AFTER_LINK.test(before) && BREAK_BEFORE_LINK.test(after) ? "" : "\n";
+  });
+}
 
 /**
  * Grounding scrub, run on every answer after completeSentences. The app shows
  * links and ids only on cards built from tool results, so any sentence with a
- * URL or a uuid is dropped whole. Sentences end at . ! ? … followed by space,
- * or at a line break, so the dots inside a URL do not split it.
+ * URL, a www. link, a bare domain with a path, or a uuid is dropped whole.
+ * Sentences end at . ! ? … followed by space, or at a line break, so the dots
+ * inside a URL do not split it. Line breaks inside a link are joined first.
  */
 export function scrubAnswer(text: string): { answer: string; violations: number } {
-  const sentences = text.split(/(?<=[.!?…])\s+|\n+/).filter((sentence) => sentence.trim() !== "");
-  const kept = sentences.filter((sentence) => !URL_OR_ID.test(sentence));
+  const sentences = joinLinkLineBreaks(text).split(/(?<=[.!?…])\s+|\n+/).filter((sentence) => sentence.trim() !== "");
+  const kept = sentences.filter((sentence) => !hasLinkOrId(sentence));
   return { answer: kept.join(" ").trim(), violations: sentences.length - kept.length };
 }
 
@@ -438,14 +463,23 @@ export function scrubAnswer(text: string): { answer: string; violations: number 
  * Splits buffered stream text into the sentences that are finished (followed
  * by whitespace after . ! ? …, or by a line break, as in scrubAnswer) and the
  * unfinished rest, which stays buffered until more text or the end arrives.
+ * A line break is not a boundary while the next character has not arrived
+ * yet, or when it continues a link (see joinLinkLineBreaks).
  */
 export function takeFinishedSentences(buffer: string): { finished: string[]; rest: string } {
   const boundary = /(?<=[.!?…])\s+|\n+/g;
   const finished: string[] = [];
   let last = 0;
   for (let match = boundary.exec(buffer); match !== null; match = boundary.exec(buffer)) {
+    const end = match.index + match[0].length;
+    if (match[0].includes("\n")) {
+      if (end >= buffer.length) break; // wait for the next character
+      const before = buffer.slice(last, match.index);
+      const after = buffer.slice(end);
+      if (BREAK_AFTER_LINK.test(before) && BREAK_BEFORE_LINK.test(after)) continue;
+    }
     finished.push(buffer.slice(last, match.index));
-    last = match.index + match[0].length;
+    last = end;
   }
   return { finished: finished.filter((sentence) => sentence.trim() !== ""), rest: buffer.slice(last) };
 }
