@@ -79,13 +79,13 @@ Screens do not pick a pose. They report a state, and `apps/mobile/lib/mama-state
 | `loading` | `stir` | Home and the recipe list, after 1s |
 | `photo.sent` | `snap` | Processing, a photo waiting in the queue |
 | `extracting` | `read` | Processing, reading a photo or a page |
-| `extracting.finishing` | `taste` | Processing, after 4s of reading |
+| `extracting.long` | `taste` | Processing, after 4s of reading: "still working", never "almost done" |
 | `searching` | `search` | The recipe list, filtered to nothing |
 | `empty` | `sleep` | Home with no categories |
 | `coach` | `point` | The empty recipe list, pointing at the add button |
 | `chatting` | `read` | The dock and the thread while Mama answers |
-| `input_error` | `confused` | A failed extraction (every failure, until the job says why) |
-| `system_error` | `oops` | The library failed to load, a chat answer failed |
+| `input_error` | `confused` | A failed extraction whose photo or page had nothing to read: "try another" |
+| `system_error` | `oops` | The library failed to load, a chat answer failed (until the cook types), an extraction failed on our side, or the connection to the server was lost: "ננסה שוב" |
 | `welcome` | `wave` | Dock reaction after sign-in |
 | `recipe.opened` / `recipe.saved` / `milestone` | `chefs-kiss` / `thumbs` / `celebrate` | Dock reactions |
 | `favorited` / `timer` | `love` / `timer` | Not on a screen yet |
@@ -93,19 +93,19 @@ Screens do not pick a pose. They report a state, and `apps/mobile/lib/mama-state
 ```tsx
 import { Mama, MAMA_DELAY_MS } from "@/components/mama";
 
-// loading: no Mama for waits under a second
-<Mama delayMs={MAMA_DELAY_MS} pose="stir" size={180} />
+// loading: no Mama for waits under a second. A component says the state; mama.tsx picks the pose.
+<Mama delayMs={MAMA_DELAY_MS} state="loading" size={180} />
 
 // empty list
-<Mama pose="sleep" size={160} />
+<Mama state="empty" size={160} />
 ```
 
 `Mama` loops looping poses, plays the others once, and shows a still frame when Reduce Motion is on. On the web build Mama keeps her space but is not drawn: Lottie on web needs `@lottiefiles/dotlottie-react`, which loads its renderer from a CDN. The WebP files are previews and a fallback for places that can't run Lottie (emails, README files, a GIF-only CMS).
 
 ### Which pose when
 
-- Waiting under 1s: no Mama, a spinner is enough. 1s and longer: `stir`. Reading a photographed recipe: `snap` while it waits in the queue, `read`, then `taste` once reading has run 4 seconds (the server reports no steps), then `chefs-kiss` or `thumbs` on success, `confused` if the photo had no recipe.
-- Errors: `oops` for anything that failed; `confused` only when the input itself was the problem.
+- Waiting under 1s: no Mama, a spinner is enough. 1s and longer: `stir`. Reading a photographed recipe: `snap` while it waits in the queue, `read`, then `taste` once reading has run 4 seconds (the server reports no steps, so the line says she is still working, not that she is nearly done), then `chefs-kiss` or `thumbs` on success, `confused` if the photo had no recipe.
+- Errors: `oops` for anything that failed on our side or the network, with a retry; `confused` only when the input itself was the problem.
 - Empty lists: `sleep` plus one action button. Coach marks: `point`.
 - Never two celebrations in a row: `celebrate` is for milestones only; routine saves get `thumbs`.
 
