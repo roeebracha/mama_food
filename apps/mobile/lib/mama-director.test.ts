@@ -5,10 +5,14 @@ import {
   finishReaction,
   initialDirectorState,
   REACTION_COOLDOWN_MS,
+  REACTION_STATES,
   REACTION_TTL_MS,
   reactionExpired,
+  reactionTimeLeft,
+  WELCOME_TTL_MS,
   type DirectorState,
 } from "./mama-director";
+import { mamaPlaysOnce } from "./mama-poses";
 import { mamaLook } from "./mama-state-machine";
 
 const opened = (recipeId: string) => ({ type: "recipe.opened", recipeId }) as const;
@@ -76,6 +80,60 @@ describe("signed.in", () => {
     let state = direct(initialDirectorState, { type: "signed.in" }, 0);
     state = finishReaction(state, state.reaction!.id);
     expect(direct(state, opened("r1"), REACTION_COOLDOWN_MS - 1).reaction).toBeNull();
+  });
+});
+
+describe("signed.in with the cooldown and the TTL", () => {
+  it("answers a sign-in inside a cooldown, then holds the next reaction back", () => {
+    let state = direct(initialDirectorState, saved("r1"), 0);
+    state = direct(state, { type: "signed.in" }, REACTION_COOLDOWN_MS - 1);
+    expect(state.reaction?.state).toBe("welcome");
+    // The cooldown restarts from the wave.
+    state = finishReaction(state, state.reaction!.id);
+    expect(direct(state, opened("r2"), REACTION_COOLDOWN_MS - 1 + REACTION_COOLDOWN_MS - 1).reaction).toBeNull();
+    expect(direct(state, opened("r2"), REACTION_COOLDOWN_MS - 1 + REACTION_COOLDOWN_MS).reaction?.state).toBe("recipe.opened");
+  });
+
+  it("keeps the wave past the 3 second TTL that drops every other reaction", () => {
+    const welcome = direct(initialDirectorState, { type: "signed.in" }, 0).reaction!;
+    const save = direct(initialDirectorState, saved("r1"), 0).reaction!;
+    expect(welcome.ttlMs).toBe(WELCOME_TTL_MS);
+    expect(save.ttlMs).toBe(REACTION_TTL_MS);
+    // The dock stays hidden for 10 seconds after sign-in: the save is gone, the wave is not.
+    expect(reactionExpired(save, 10000)).toBe(true);
+    expect(reactionExpired(welcome, 10000)).toBe(false);
+    expect(reactionExpired(welcome, WELCOME_TTL_MS)).toBe(false);
+    expect(reactionExpired(welcome, WELCOME_TTL_MS + 1)).toBe(true);
+  });
+
+  it("counts down what is left of the TTL from when the reaction started", () => {
+    const welcome = direct(initialDirectorState, { type: "signed.in" }, 1000).reaction!;
+    expect(reactionTimeLeft(welcome, 1000)).toBe(WELCOME_TTL_MS);
+    expect(reactionTimeLeft(welcome, 1000 + WELCOME_TTL_MS + 5)).toBe(0);
+    const save = direct(initialDirectorState, saved("r1"), 1000).reaction!;
+    expect(reactionTimeLeft(save, 2000)).toBe(REACTION_TTL_MS - 1000);
+  });
+});
+
+describe("reaction states", () => {
+  it("maps every reaction state to a pose that plays once and ends at rest", () => {
+    for (const state of REACTION_STATES) {
+      expect(mamaPlaysOnce(mamaLook(state).pose), state).toBe(true);
+    }
+  });
+
+  it("only ever starts one of the reaction states", () => {
+    const events = [
+      opened("r1"),
+      saved("r2"),
+      saved("r3", true),
+      { type: "signed.in" } as const,
+    ];
+    const started = events.map((event) => direct(initialDirectorState, event, 0).reaction!.state);
+    expect(started).toEqual(["recipe.opened", "recipe.saved", "milestone", "welcome"]);
+    for (const state of started) {
+      expect(REACTION_STATES).toContain(state);
+    }
   });
 });
 

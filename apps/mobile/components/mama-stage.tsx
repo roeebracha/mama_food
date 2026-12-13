@@ -6,7 +6,7 @@ import { useMamaChat } from "@/components/mama-chat-provider";
 import { useMamaStage } from "@/components/mama-provider";
 import { Text } from "@/components/ui/text";
 import { colors } from "@/lib/design-tokens";
-import { REACTION_TTL_MS, reactionExpired } from "@/lib/mama-director";
+import { reactionExpired, reactionTimeLeft } from "@/lib/mama-director";
 import { mamaAiHref } from "@/lib/mama-chat";
 import { chatState, type MamaState } from "@/lib/mama-state-machine";
 import {
@@ -250,7 +250,7 @@ function Stage() {
       ? reduceMotion
         ? REACTION_STILL_MS
         : REACTION_MAX_MS
-      : REACTION_TTL_MS;
+      : reactionTimeLeft(reaction, Date.now());
     const timer = setTimeout(() => finishReaction(reaction.id), wait);
     return () => clearTimeout(timer);
   }, [reaction, docked, reduceMotion, finishReaction]);

@@ -15,10 +15,16 @@ export type MamaEvent =
   /** The cook signed in from the sign-in screen (not a session restored at launch). */
   | { type: "signed.in" };
 
+/** The only states a reaction plays. All of them are one-shot poses: they end at rest in the dock. */
+export const REACTION_STATES = ["welcome", "recipe.opened", "recipe.saved", "milestone"] as const satisfies readonly MamaState[];
+export type ReactionState = (typeof REACTION_STATES)[number];
+
 export type MamaReaction = {
   id: number;
   /** How she looks is the state table's (lib/mama-state-machine.ts); the stage picks no pose. */
-  state: MamaState;
+  state: ReactionState;
+  /** How long it may wait for the dock before it is dropped (see REACTION_TTL_MS, WELCOME_TTL_MS). */
+  ttlMs: number;
   /** What Mama says, in the voice of design/README.md: first person, feminine. */
   line: string;
   at: number;
@@ -44,6 +50,14 @@ export const initialDirectorState: DirectorState = {
 export const REACTION_COOLDOWN_MS = 6000;
 /** A reaction that could not play in time (Mama was off screen) is dropped, not saved for later. */
 export const REACTION_TTL_MS = 3000;
+
+/**
+ * The welcome wave is the cook's own first moment, and the dock is often hidden right after
+ * sign-in (the library loads in a hero, then the first screen opens). A 3 second TTL lost it,
+ * so it waits longer: long enough to outlast that first load, short enough that it never
+ * plays minutes later on some other screen.
+ */
+export const WELCOME_TTL_MS = 30000;
 
 export function direct(state: DirectorState, event: MamaEvent, now: number): DirectorState {
   if (event.type === "signed.in") {
@@ -74,19 +88,30 @@ export function finishReaction(state: DirectorState, id: number): DirectorState 
 }
 
 export function reactionExpired(reaction: MamaReaction, now: number): boolean {
-  return now - reaction.at > REACTION_TTL_MS;
+  return now - reaction.at > reaction.ttlMs;
+}
+
+/** How long a reaction may still wait for the dock, from `now`; 0 once it expired. */
+export function reactionTimeLeft(reaction: MamaReaction, now: number): number {
+  return Math.max(0, reaction.at + reaction.ttlMs - now);
 }
 
 function coolingDown(state: DirectorState, now: number): boolean {
   return state.lastReactionAt !== null && now - state.lastReactionAt < REACTION_COOLDOWN_MS;
 }
 
-function start(state: DirectorState, reaction: MamaState, now: number): DirectorState {
+function start(state: DirectorState, reaction: ReactionState, now: number): DirectorState {
   const { line } = mamaLook(reaction);
   return {
     ...state,
     lastReactionAt: now,
-    reaction: { id: state.nextId, state: reaction, line, at: now },
+    reaction: {
+      id: state.nextId,
+      state: reaction,
+      ttlMs: reaction === "welcome" ? WELCOME_TTL_MS : REACTION_TTL_MS,
+      line,
+      at: now,
+    },
     nextId: state.nextId + 1,
   };
 }
