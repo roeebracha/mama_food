@@ -31,6 +31,7 @@ export {
   CHAT_HISTORY_MAX_CHARS,
   CHAT_HISTORY_MAX_TURN_CHARS,
   CHAT_HISTORY_MAX_TURNS,
+  chatHistorySchema,
   chatTurnSchema,
   savedRecipeMatchSchema,
   searchRequestSchema,

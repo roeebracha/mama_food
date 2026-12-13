@@ -22,19 +22,29 @@ export const chatTurnSchema = z.object({
 });
 
 /**
+ * The earlier turns, oldest first: cook, mama, cook, mama… It starts with the
+ * cook and ends with Mama, because the phone sends only answered questions
+ * with their answers. Over a limit is rejected, not trimmed: the phone trims.
+ */
+export const chatHistorySchema = z
+  .array(chatTurnSchema)
+  .max(CHAT_HISTORY_MAX_TURNS)
+  .refine((turns) => turns.reduce((total, turn) => total + turn.text.length, 0) <= CHAT_HISTORY_MAX_CHARS, {
+    message: "history is too long",
+  })
+  .refine(
+    (turns) =>
+      turns.length % 2 === 0 && turns.every((turn, index) => turn.role === (index % 2 === 0 ? "cook" : "mama")),
+    { message: "history must alternate cook and mama, starting with cook and ending with mama" },
+  );
+
+/**
  * What the cook typed: a free question, or the ingredients they have at home,
  * with the turns before it so a follow-up ("ובלי בצל?") has its context.
- * Oldest turn first. Over a limit is rejected, not trimmed: the phone trims.
  */
 export const searchRequestSchema = z.object({
   query: z.string().trim().min(1).max(500),
-  history: z
-    .array(chatTurnSchema)
-    .max(CHAT_HISTORY_MAX_TURNS)
-    .default([])
-    .refine((turns) => turns.reduce((total, turn) => total + turn.text.length, 0) <= CHAT_HISTORY_MAX_CHARS, {
-      message: "history is too long",
-    }),
+  history: chatHistorySchema.default([]),
 });
 
 /**
