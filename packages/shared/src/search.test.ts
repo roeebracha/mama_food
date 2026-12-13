@@ -6,6 +6,7 @@ import {
   CHAT_HISTORY_MAX_TURNS,
   searchRequestSchema,
   createSearchEventParser,
+  SEARCH_STREAM_MAX_BUFFER_CHARS,
   encodeSearchEvent,
   searchEventSchema,
   searchResultSchema,
@@ -134,5 +135,14 @@ describe("search events", () => {
 
   it("keeps the JSON result's outcome optional for older servers and phones", () => {
     expect(searchResultSchema.safeParse({ answer: "", savedRecipes: [], webRecipes: [] }).success).toBe(true);
+  });
+});
+
+describe("search event parser buffer cap", () => {
+  it("throws when one unfinished frame grows past 256 KB", () => {
+    const parse = createSearchEventParser();
+    expect(SEARCH_STREAM_MAX_BUFFER_CHARS).toBe(256 * 1024);
+    parse("data: " + "x".repeat(SEARCH_STREAM_MAX_BUFFER_CHARS - 6));
+    expect(() => parse("x")).toThrow("too large");
   });
 });

@@ -114,12 +114,18 @@ export function encodeSearchEvent(event: SearchEvent): string {
  * Lines that are not `data:` (comments, keep-alives) are skipped; a frame
  * that fails the schema throws, so a broken server is an error, not silence.
  */
+/** Largest unfinished SSE frame the client parser holds, in characters. */
+export const SEARCH_STREAM_MAX_BUFFER_CHARS = 256 * 1024;
+
 export function createSearchEventParser(): (chunk: string) => SearchEvent[] {
   let buffer = "";
   return (chunk) => {
     buffer += chunk.replace(/\r\n/g, "\n");
     const frames = buffer.split("\n\n");
     buffer = frames.pop() ?? "";
+    if (buffer.length > SEARCH_STREAM_MAX_BUFFER_CHARS) {
+      throw new Error("search stream frame is too large");
+    }
     return frames.flatMap((frame) => {
       const data = frame
         .split("\n")

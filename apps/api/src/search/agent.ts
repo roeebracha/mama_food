@@ -78,16 +78,22 @@ export const savedMatchesOutputSchema = z.object({ recipes: z.array(savedRecipeM
 export const namedRecipesOutputSchema = z.object({
   recipes: z.array(z.object({ recipeId: z.string().min(1), title: z.string().min(1) })),
 });
-/** What the model reads about one saved recipe. No image paths, categories, or source URL. */
+/**
+ * What the model reads about one saved recipe. No image paths, categories, or source URL.
+ * The size bounds are MODEL_RECIPE_LIMITS. They are checked here, on the model's
+ * view only: recipeSchema in @mama/shared stays unbounded, because stored
+ * recipes are parsed with it on every read and a new bound could reject
+ * recipes that were saved before it.
+ */
 export const modelRecipeSchema = z.object({
   recipeId: z.string().min(1),
-  title: z.string().min(1),
+  title: z.string().min(1).max(MODEL_RECIPE_LIMITS.lineChars),
   servings: z.number().nullable(),
   prepTimeMinutes: z.number().nullable(),
   cookTimeMinutes: z.number().nullable(),
-  ingredients: z.array(z.string()),
-  steps: z.array(z.string()),
-  notes: z.string().nullable(),
+  ingredients: z.array(z.string().max(MODEL_RECIPE_LIMITS.lineChars)).max(MODEL_RECIPE_LIMITS.ingredients),
+  steps: z.array(z.string().max(MODEL_RECIPE_LIMITS.lineChars)).max(MODEL_RECIPE_LIMITS.steps),
+  notes: z.string().max(MODEL_RECIPE_LIMITS.notesChars).nullable(),
 });
 /** getSavedRecipe: the recipe, or null when the cook has no such recipe. */
 export const readRecipeOutputSchema = z.object({ recipe: modelRecipeSchema.nullable() });
@@ -116,7 +122,7 @@ export type SearchLibrary = { recipes(): Promise<Recipe[]> };
 export function searchLibrary(store: LibraryStore, caller: Caller): SearchLibrary {
   let loaded: Promise<Recipe[]> | undefined;
   return {
-    recipes: () => (loaded ??= store.listRecipes(caller, { limit: MAX_LIBRARY_RECIPES }).then((recipes) => recipes.slice(0, MAX_LIBRARY_RECIPES))),
+    recipes: () => (loaded ??= store.listRecipes(caller, { limit: MAX_LIBRARY_RECIPES })),
   };
 }
 
@@ -124,10 +130,95 @@ export function searchLibrary(store: LibraryStore, caller: Caller): SearchLibrar
 export const SAVED_RECIPE_DATA_TAG = "saved_recipe_data";
 const URL_IN_TEXT = /\b(?:https?:\/\/|www\.)\S+/gi;
 /**
- * A bare domain with a path, like "evil.example/x": at least two dot-separated
- * labels, a letter in the last one (so "1.5/2" or "12.3.2026/x" stay), then "/".
+ * Bare domains with a path, like "evil.example/x", are found by a linear scan
+ * instead of a regex: the earlier regex backtracked quadratically on input
+ * like "a.".repeat(n). Disguised dots are read as dots: "[.]", "(.)", the
+ * fullwidth dot U+FF0E, the ideographic dot U+3002, spaces around a dot, and
+ * trailing dots before the slash ("evil.example./x").
+ * A domain is at least two labels of [a-z0-9-], the last one with a letter
+ * (so "1.5/2" and "12.3.2026/x" stay), then "/", then the rest of the word.
  */
-const BARE_DOMAIN_IN_TEXT = /(?<![\p{L}\p{N}_-])(?:[a-z0-9-]+\.)+[a-z0-9-]*[a-z][a-z0-9-]*\/\S*/giu;
+const LABEL_CHAR = /[a-z0-9-]/i;
+const LATIN_LETTER = /[a-z]/i;
+const BOUNDARY_BLOCKED = /[\p{L}\p{N}_-]/u;
+
+function isSpaceNotNewline(c: string | undefined): boolean {
+  return c !== undefined && c !== "\n" && /\s/.test(c);
+}
+
+/** End index of one dot, plain or disguised, starting at i (spaces around it included), or -1. */
+function readDot(s: string, i: number): number {
+  let j = i;
+  while (isSpaceNotNewline(s[j])) j++;
+  let end = -1;
+  const c = s[j];
+  if (c === "." || c === "\uFF0E" || c === "\u3002") {
+    end = j + 1;
+  } else if ((c === "[" || c === "(") && /^[.\uFF0E]$/.test(s[j + 1] ?? "") && s[j + 2] === (c === "[" ? "]" : ")")) {
+    end = j + 3;
+  }
+  if (end === -1) return -1;
+  while (isSpaceNotNewline(s[end])) end++;
+  return end;
+}
+
+function skipSpaces(s: string, i: number): number {
+  while (isSpaceNotNewline(s[i])) i++;
+  return i;
+}
+
+export function stripBareDomains(text: string, removed: string): string {
+  let out = "";
+  let copied = 0;
+  let i = 0;
+  while (i < text.length) {
+    const before = i > 0 ? text[i - 1] : undefined;
+    if (!LABEL_CHAR.test(text[i] ?? "") || (before !== undefined && BOUNDARY_BLOCKED.test(before))) {
+      i++;
+      continue;
+    }
+    let j = i;
+    let labels = 0;
+    let lastLabel = "";
+    let slash = -1;
+    for (;;) {
+      const start = j;
+      while (j < text.length && LABEL_CHAR.test(text[j] ?? "")) j++;
+      if (j === start) break;
+      labels++;
+      lastLabel = text.slice(start, j);
+      const dot = readDot(text, j);
+      if (dot === -1) {
+        slash = skipSpaces(text, j);
+        break;
+      }
+      // Skip trailing dots, as in "evil.example./x".
+      let after = dot;
+      for (let next = readDot(text, after); next !== -1; next = readDot(text, after)) after = next;
+      const maybeSlash = skipSpaces(text, after);
+      if (text[maybeSlash] === "/") {
+        slash = maybeSlash;
+        break;
+      }
+      j = dot;
+    }
+    if (slash !== -1 && labels >= 2 && LATIN_LETTER.test(lastLabel) && text[slash] === "/") {
+      let k = slash + 1;
+      // "example / x": the path follows the slash after a space.
+      const pathStart = skipSpaces(text, k);
+      if (pathStart > k) k = pathStart;
+      while (k < text.length && !/\s/.test(text[k] ?? "")) k++;
+      out += text.slice(copied, i) + removed;
+      copied = k;
+      i = k;
+      continue;
+    }
+    // Nothing starting inside this span can begin a domain: it is label chars and dots.
+    i = Math.max(j, i + 1);
+  }
+  return out + text.slice(copied);
+}
+
 export const REMOVED_LINK = "[קישור הוסר]";
 
 /**
@@ -145,7 +236,10 @@ export function escapeDataBlock(json: string): string {
  * most `max` chars. The delimiter is kept safe by escapeDataBlock.
  */
 export function modelText(text: string, max: number = MODEL_RECIPE_LIMITS.lineChars): string {
-  return capped(text.replace(URL_IN_TEXT, REMOVED_LINK).replace(BARE_DOMAIN_IN_TEXT, REMOVED_LINK), max);
+  // Cut to the cap first, so the link stripping never scans more than max chars.
+  // A link cut in half at the edge is still caught by its start.
+  const cut = text.length <= max ? text : text.slice(0, max);
+  return capped(stripBareDomains(cut.replace(URL_IN_TEXT, REMOVED_LINK), REMOVED_LINK), max);
 }
 
 /**
@@ -326,17 +420,42 @@ export function completeSentences(text: string, cutOff: boolean): string {
   return end === -1 ? "" : trimmed.slice(0, end + 1);
 }
 
-const URL_OR_ID = /https?:\/\/|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const URL_OR_ID = /https?:\/\/|www\.|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/** True when the sentence holds a URL, a www. link, a bare domain with a path, or a uuid. */
+function hasLinkOrId(sentence: string): boolean {
+  return URL_OR_ID.test(sentence) || stripBareDomains(sentence, REMOVED_LINK) !== sentence;
+}
+
+/**
+ * A line break inside a link is not a sentence end: "evil.\nexample/x" or
+ * "https://evil.\nexample/x" would otherwise split the link into two
+ * sentences that each pass the scrub. A line break is joined (as a space is
+ * not needed) when the text before it ends in a URL-ish character
+ * (letter, digit, "-", "/", ":", ".") and the next line starts with a latin
+ * letter, digit, "/" or ".". Hebrew lines are unaffected.
+ */
+const BREAK_AFTER_LINK = /[a-z0-9/:.-][ \t]*$/i;
+const BREAK_BEFORE_LINK = /^[ \t]*[a-z0-9/.]/i;
+
+function joinLinkLineBreaks(text: string): string {
+  return text.replace(/[ \t]*\n+[ \t]*/g, (brk, offset: number, whole: string) => {
+    const before = whole.slice(0, offset);
+    const after = whole.slice(offset + brk.length);
+    return BREAK_AFTER_LINK.test(before) && BREAK_BEFORE_LINK.test(after) ? "" : "\n";
+  });
+}
 
 /**
  * Grounding scrub, run on every answer after completeSentences. The app shows
  * links and ids only on cards built from tool results, so any sentence with a
- * URL or a uuid is dropped whole. Sentences end at . ! ? … followed by space,
- * or at a line break, so the dots inside a URL do not split it.
+ * URL, a www. link, a bare domain with a path, or a uuid is dropped whole.
+ * Sentences end at . ! ? … followed by space, or at a line break, so the dots
+ * inside a URL do not split it. Line breaks inside a link are joined first.
  */
 export function scrubAnswer(text: string): { answer: string; violations: number } {
-  const sentences = text.split(/(?<=[.!?…])\s+|\n+/).filter((sentence) => sentence.trim() !== "");
-  const kept = sentences.filter((sentence) => !URL_OR_ID.test(sentence));
+  const sentences = joinLinkLineBreaks(text).split(/(?<=[.!?…])\s+|\n+/).filter((sentence) => sentence.trim() !== "");
+  const kept = sentences.filter((sentence) => !hasLinkOrId(sentence));
   return { answer: kept.join(" ").trim(), violations: sentences.length - kept.length };
 }
 
@@ -344,14 +463,23 @@ export function scrubAnswer(text: string): { answer: string; violations: number 
  * Splits buffered stream text into the sentences that are finished (followed
  * by whitespace after . ! ? …, or by a line break, as in scrubAnswer) and the
  * unfinished rest, which stays buffered until more text or the end arrives.
+ * A line break is not a boundary while the next character has not arrived
+ * yet, or when it continues a link (see joinLinkLineBreaks).
  */
 export function takeFinishedSentences(buffer: string): { finished: string[]; rest: string } {
   const boundary = /(?<=[.!?…])\s+|\n+/g;
   const finished: string[] = [];
   let last = 0;
   for (let match = boundary.exec(buffer); match !== null; match = boundary.exec(buffer)) {
+    const end = match.index + match[0].length;
+    if (match[0].includes("\n")) {
+      if (end >= buffer.length) break; // wait for the next character
+      const before = buffer.slice(last, match.index);
+      const after = buffer.slice(end);
+      if (BREAK_AFTER_LINK.test(before) && BREAK_BEFORE_LINK.test(after)) continue;
+    }
     finished.push(buffer.slice(last, match.index));
-    last = match.index + match[0].length;
+    last = end;
   }
   return { finished: finished.filter((sentence) => sentence.trim() !== ""), rest: buffer.slice(last) };
 }

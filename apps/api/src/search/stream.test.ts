@@ -149,6 +149,20 @@ describe("streamSearchAgent", () => {
     expect(events.filter((event) => event.type === "text").map((event) => event.delta).join("")).toBe("נסו שקשוקה. ");
   });
 
+  it("never streams a bare domain or a link split by a line break", async () => {
+    const model = new MockLanguageModelV4({
+      doStream: [step(textParts("נסו שקשוקה.\n", "ראו evil.\n", "example/x עכשיו.\n", "וגם evil.example/y.\n", "בתיאבון."), "stop")],
+    });
+    const events = await collect(
+      streamSearchAgent(createMemoryStore(), cookA, { query: "מה לבשל?" }, { modelId: "m", model, webSearch: webSearch(), log: () => {} }),
+    );
+    const all = events.filter((event) => event.type === "text").map((event) => event.delta).join("");
+    expect(all).not.toContain("evil");
+    expect(all).not.toContain("example");
+    expect(all).toContain("נסו שקשוקה.");
+    expect(all).toContain("בתיאבון.");
+  });
+
   it("ends with an error event, never a no-match result, when a tool throws", async () => {
     const store = createMemoryStore();
     vi.spyOn(store, "listRecipes").mockRejectedValue(new Error("postgres down"));
