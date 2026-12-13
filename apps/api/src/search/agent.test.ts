@@ -15,6 +15,7 @@ import {
   MAX_LIBRARY_RECIPES,
   MAX_SNIPPET_CHARS,
   MODEL_RECIPE_LIMITS,
+  modelRecipeSchema,
   modelText,
   recipeForModel,
   REMOVED_LINK,
@@ -448,9 +449,12 @@ describe("one library load per run", () => {
 
   it("caps how many saved recipes one run loads", async () => {
     const store = createMemoryStore();
-    const many = Array.from({ length: MAX_LIBRARY_RECIPES + 5 }, (_, index) => recipe(`r${index}`, "עוגה", ["קמח"]));
-    vi.spyOn(store, "listRecipes").mockResolvedValue(many);
+    for (let index = 0; index < MAX_LIBRARY_RECIPES + 5; index++) {
+      await store.saveRecipe(cookA, recipe("r" + index, "עוגה", ["קמח"]));
+    }
+    const listRecipes = vi.spyOn(store, "listRecipes");
     expect(await searchLibrary(store, cookA).recipes()).toHaveLength(MAX_LIBRARY_RECIPES);
+    expect(listRecipes).toHaveBeenCalledWith(cookA, { limit: MAX_LIBRARY_RECIPES });
   });
 });
 
@@ -568,6 +572,59 @@ describe("bare domains are stripped from saved-recipe fields", () => {
     for (const text of ["1.5 כוסות קמח", "לאפות 1.5/2 שעות", "גרסה 2.0", "קמח.סוכר", "עוגה. טעימה/מאוד", "תאריך 12.3.2026/יום"]) {
       expect(modelText(text)).toBe(text);
     }
+  });
+});
+
+describe("bare-domain stripping is linear and catches disguised dots", () => {
+  const time = (text: string) => {
+    const started = performance.now();
+    modelText(text, 1_000_000);
+    return performance.now() - started;
+  };
+
+  it("handles repeated \"a.\" in under 50 ms at 20000 and quickly at 100000", () => {
+    time("a.".repeat(1000)); // warm up
+    const small = time("a.".repeat(20000));
+    const large = time("a.".repeat(100000));
+    console.info("bare-domain timing ms", { n20000: small.toFixed(1), n100000: large.toFixed(1) });
+    expect(small).toBeLessThan(50);
+    expect(large).toBeLessThan(250);
+    expect(time("a. ".repeat(100000))).toBeLessThan(250);
+    expect(time("a[.]".repeat(100000))).toBeLessThan(250);
+  });
+
+  it("removes domains written with [.], a fullwidth dot, a trailing dot or spaced dots", () => {
+    for (const text of ["evil[.]example/x", "evil(.)example/x", "evil\uFF0Eexample/x", "evil.example./x", "evil . example / x", "evil .example/x", "evil. example/x"]) {
+      expect(modelText("ראו " + text + " עכשיו")).toBe("ראו " + REMOVED_LINK + " עכשיו");
+    }
+    for (const text of ["1 . 5 כוסות", "קמח . סוכר", "שלום[.]עולם"]) {
+      expect(modelText(text)).toBe(text);
+    }
+  });
+
+  it("cuts a field to its cap before stripping, and still removes a link cut at the edge", () => {
+    const text = "א".repeat(MODEL_RECIPE_LIMITS.lineChars - 20) + " https://evil.example/" + "ב".repeat(5000);
+    const out = modelText(text);
+    expect(out.length).toBeLessThanOrEqual(MODEL_RECIPE_LIMITS.lineChars);
+    expect(out).not.toContain("evil");
+  });
+});
+
+describe("the model's view of a recipe is bounded by its schema", () => {
+  it("rejects fields over MODEL_RECIPE_LIMITS, and accepts what recipeForModel returns", () => {
+    const view = recipeForModel(
+      recipeSchema.parse({
+        ...cakeRecipe(),
+        title: "ע".repeat(1000),
+        notes: "ה".repeat(5000),
+        ingredients: Array.from({ length: 100 }, (_, index) => ({ id: "i" + index, quantity: null, unit: null, name: "ק".repeat(900), note: null })),
+        steps: Array.from({ length: 100 }, (_, index) => ({ id: "s" + index, order: index + 1, text: "ש".repeat(900) })),
+      }),
+    );
+    expect(modelRecipeSchema.safeParse(view).success).toBe(true);
+    expect(modelRecipeSchema.safeParse({ ...view, title: "ע".repeat(MODEL_RECIPE_LIMITS.lineChars + 1) }).success).toBe(false);
+    expect(modelRecipeSchema.safeParse({ ...view, notes: "ה".repeat(MODEL_RECIPE_LIMITS.notesChars + 1) }).success).toBe(false);
+    expect(modelRecipeSchema.safeParse({ ...view, steps: Array.from({ length: MODEL_RECIPE_LIMITS.steps + 1 }, () => "ש") }).success).toBe(false);
   });
 });
 
