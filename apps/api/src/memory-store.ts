@@ -75,10 +75,11 @@ export function createMemoryStore(options?: { now?: () => Date }): LibraryStore 
       }));
       return [...data.categories];
     },
-    async listRecipes(caller) {
-      return [...bucket(users, caller.userId).recipes].sort((left, right) =>
+    async listRecipes(caller, options) {
+      const recipes = [...bucket(users, caller.userId).recipes].sort((left, right) =>
         right.updatedAt.localeCompare(left.updatedAt),
       );
+      return options?.limit === undefined ? recipes : recipes.slice(0, options.limit);
     },
     async getRecipe(caller, id) {
       return bucket(users, caller.userId).recipes.find((recipe) => recipe.id === id) ?? null;
