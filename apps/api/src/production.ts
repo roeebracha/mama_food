@@ -5,7 +5,7 @@ import { waitUntil } from "@vercel/functions";
 import { createApp } from "./app";
 import { callGatewayModel } from "./extraction/gateway";
 import { runScheduledExtraction } from "./extraction/worker";
-import { runSearchAgent } from "./search/agent";
+import { runSearchAgent, streamSearchAgent } from "./search/agent";
 import { createServiceRoleDeleter, createSupabaseStore, readRecipeImage } from "./supabase-store";
 import type { Caller } from "./store";
 
@@ -50,6 +50,8 @@ export function createProductionApp() {
       ? {
           search: (caller: Caller, request: SearchRequest) =>
             runSearchAgent(store, caller, request, { modelId: searchModel }),
+          searchStream: (caller: Caller, request: SearchRequest, signal: AbortSignal) =>
+            streamSearchAgent(store, caller, request, { modelId: searchModel, signal }),
         }
       : {}),
     schedule(caller, job) {

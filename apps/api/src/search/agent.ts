@@ -1,10 +1,20 @@
-import type { ChatTurn, Recipe, SavedRecipeMatch, SearchResult, WebRecipe } from "@mama/shared";
-import { savedRecipeMatchSchema, webRecipeSchema } from "@mama/shared";
+import type {
+  ChatTurn,
+  Recipe,
+  SavedRecipeMatch,
+  SearchEvent,
+  SearchOutcome,
+  SearchResult,
+  SearchToolName,
+  WebRecipe,
+} from "@mama/shared";
+import { savedRecipeMatchSchema, searchToolNameSchema, webRecipeSchema } from "@mama/shared";
 import { createGateway, isStepCount, type LanguageModel, type ModelMessage, type Tool, ToolLoopAgent, tool } from "ai";
 import { z } from "zod";
 
 import type { Caller, LibraryStore } from "../store";
 import { findRecipesByName, matchSavedRecipes } from "./ingredients";
+import { SEARCH_FAILED_MESSAGE } from "./messages";
 
 export const SEARCH_AGENT_TIMEOUT_MS = 45_000;
 /**
@@ -57,8 +67,7 @@ export type SearchTools = {
   searchWebRecipes: Tool;
 };
 
-export const SEARCH_TOOL_NAMES = ["findSavedRecipes", "findSavedRecipesByName", "getSavedRecipe", "searchWebRecipes"] as const;
-export type SearchToolName = (typeof SEARCH_TOOL_NAMES)[number];
+export const SEARCH_TOOL_NAMES = searchToolNameSchema.options;
 
 // Each tool's output is declared once. execute returns it, and collectCards
 // reads it back with the same schema, so the card and the tool cannot drift.
@@ -479,6 +488,76 @@ export function createSearchAgent(store: LibraryStore, caller: Caller, deps: Sea
 }
 
 /**
+ * The outcome rule (ADR-029), in code. found = at least one card. no-match =
+ * a search tool ran and returned no cards, or a step or token cap ended the
+ * run with no finished answer. no-tool = the agent answered without a tool.
+ */
+export function searchOutcome(
+  cards: Pick<SearchResult, "savedRecipes" | "webRecipes">,
+  toolNames: readonly string[],
+  hitCapWithoutAnswer: boolean,
+): SearchOutcome {
+  if (cards.savedRecipes.length + cards.webRecipes.length > 0) {
+    return "found";
+  }
+  return toolNames.length > 0 || hitCapWithoutAnswer ? "no-match" : "no-tool";
+}
+
+/** What both routes need from a finished run, whether generated or streamed. */
+type FinishedRun = {
+  steps: readonly {
+    toolResults: readonly ToolOutput[];
+    content: readonly { type: string; toolName?: string }[];
+    finishReason: string;
+  }[];
+  text: string;
+  finishReason: string;
+  totalUsage: { inputTokens?: number; outputTokens?: number };
+};
+
+/**
+ * Turns a finished run into the result, or throws for a technical failure.
+ * Logs one line either way. The scrub and completeSentences run here, so the
+ * JSON answer and the stream's result event are the same text.
+ */
+function finishRun(
+  run: FinishedRun,
+  base: { modelId: string; historyTurns: number },
+  ms: number,
+  log: NonNullable<SearchDeps["log"]>,
+): SearchResult & { outcome: SearchOutcome } {
+  const toolResults = run.steps.flatMap((step) => step.toolResults);
+  const toolErrors = run.steps.flatMap((step) =>
+    step.content.flatMap((part) => (part.type === "tool-error" ? [{ toolName: part.toolName ?? "unknown" }] : [])),
+  );
+  const tools = [...toolResults, ...toolErrors].map((part) => part.toolName);
+  const usage = {
+    steps: run.steps.length,
+    tools,
+    inputTokens: run.totalUsage.inputTokens ?? null,
+    outputTokens: run.totalUsage.outputTokens ?? null,
+  };
+  const failure = technicalToolFailure(toolErrors, toolResults);
+  if (failure) {
+    log("search agent run", { ...base, ...usage, ok: false, ms, groundingViolations: 0 });
+    throw failure;
+  }
+  const cutOff = run.finishReason === "length";
+  // Hitting the step or token cap with no finished sentence leaves an empty
+  // answer: the phone shows its own "nothing found" sentence, not an error.
+  const scrubbed = scrubAnswer(completeSentences(run.text, cutOff));
+  const lastStep = run.steps.at(-1);
+  const hitCap = cutOff || (run.steps.length >= SEARCH_AGENT_MAX_STEPS && lastStep?.finishReason === "tool-calls");
+  const cards = collectCards(toolResults);
+  log("search agent run", { ...base, ...usage, ok: true, ms, groundingViolations: scrubbed.violations });
+  return {
+    answer: scrubbed.answer,
+    ...cards,
+    outcome: searchOutcome(cards, tools, hitCap && scrubbed.answer === ""),
+  };
+}
+
+/**
  * Runs one search for one cook. One log line per run, like the extraction
  * call: model, duration, tool names, tokens, and the scrub count. No query
  * text, no answer text, and no user id.
@@ -506,29 +585,74 @@ export async function runSearchAgent(
     log("search agent run", { ...failed, ms: now() - started });
     throw error;
   }
-  const toolResults = result.steps.flatMap((step) => step.toolResults);
-  const toolErrors = result.steps.flatMap((step) => step.content.filter((part) => part.type === "tool-error"));
-  const tools = [...toolResults, ...toolErrors].map((part) => part.toolName);
-  const usage = {
-    steps: result.steps.length,
-    tools,
-    inputTokens: result.totalUsage.inputTokens ?? null,
-    outputTokens: result.totalUsage.outputTokens ?? null,
-  };
-  const failure = technicalToolFailure(toolErrors, toolResults);
-  if (failure) {
-    log("search agent run", { ...base, ...usage, ok: false, ms: now() - started, groundingViolations: 0 });
-    throw failure;
+  return finishRun(result, base, now() - started, log);
+}
+
+/**
+ * The streaming run behind POST /v1/search/stream (ADR-029). Yields status
+ * events around each tool, text deltas as the model writes, and exactly one
+ * terminal event: result (after the same scrub and completeSentences as the
+ * JSON route, with the cards) or error (a Hebrew sentence). The client's
+ * abort and the 45s timeout are combined with AbortSignal.any; an abort ends
+ * the generator without a terminal event, because nobody is listening.
+ */
+export async function* streamSearchAgent(
+  store: LibraryStore,
+  caller: Caller,
+  request: { query: string; history?: readonly ChatTurn[] },
+  deps: SearchDeps & { signal?: AbortSignal; timeoutMs?: number },
+): AsyncGenerator<SearchEvent> {
+  const log = deps.log ?? ((message, record) => console.info(message, JSON.stringify(record)));
+  const now = deps.now ?? Date.now;
+  const started = now();
+  const history = request.history ?? [];
+  const base = { modelId: deps.modelId, historyTurns: history.length };
+  const failedRecord = { ...base, ok: false, steps: 0, tools: [], groundingViolations: 0, inputTokens: null, outputTokens: null };
+  const timeout = AbortSignal.timeout(deps.timeoutMs ?? SEARCH_AGENT_TIMEOUT_MS);
+  const abortSignal = deps.signal ? AbortSignal.any([deps.signal, timeout]) : timeout;
+  const failed: SearchEvent = { type: "error", message: SEARCH_FAILED_MESSAGE, retryable: true };
+  try {
+    const agent = createSearchAgent(store, caller, deps);
+    const run = await agent.stream({ messages: searchMessages(request.query, history), abortSignal });
+    for await (const part of run.stream) {
+      if (part.type === "tool-call" && isSearchTool(part.toolName)) {
+        yield { type: "status", tool: part.toolName, phase: "start" };
+      } else if ((part.type === "tool-result" || part.type === "tool-error") && isSearchTool(part.toolName)) {
+        yield { type: "status", tool: part.toolName, phase: "end" };
+      } else if (part.type === "text-delta" && part.text !== "") {
+        yield { type: "text", delta: part.text };
+      } else if (part.type === "error") {
+        throw part.error;
+      } else if (part.type === "abort") {
+        break;
+      }
+    }
+    if (abortSignal.aborted) {
+      log("search agent run", { ...failedRecord, ms: now() - started });
+      if (deps.signal?.aborted) {
+        return;
+      }
+      yield failed;
+      return;
+    }
+    const [steps, text, finishReason, totalUsage] = await Promise.all([run.steps, run.text, run.finishReason, run.totalUsage]);
+    let result;
+    try {
+      result = finishRun({ steps, text, finishReason, totalUsage }, base, now() - started, log);
+    } catch {
+      // finishRun already logged the technical failure.
+      yield failed;
+      return;
+    }
+    yield { type: "result", result };
+  } catch {
+    log("search agent run", { ...failedRecord, ms: now() - started });
+    if (!deps.signal?.aborted) {
+      yield failed;
+    }
   }
-  // Hitting the step or token cap with no finished sentence leaves an empty
-  // answer: the phone shows its own "nothing found" sentence, not an error.
-  const scrubbed = scrubAnswer(completeSentences(result.text, result.finishReason === "length"));
-  log("search agent run", {
-    ...base,
-    ...usage,
-    ok: true,
-    ms: now() - started,
-    groundingViolations: scrubbed.violations,
-  });
-  return { answer: scrubbed.answer, ...collectCards(toolResults) };
+}
+
+function isSearchTool(name: string): name is SearchToolName {
+  return searchToolNameSchema.safeParse(name).success;
 }

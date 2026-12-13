@@ -7,6 +7,9 @@ import {
   type ExtractionJob,
   type Recipe,
   type SearchRequest,
+  encodeSearchEvent,
+  isTerminalSearchEvent,
+  type SearchEvent,
   type SearchResult,
 } from "@mama/shared";
 import { Hono } from "hono";
@@ -62,6 +65,8 @@ export function createApp(
     now?: () => Date;
     /** Absent when no search model is configured. The route then answers 503. */
     search?: (caller: Caller, request: SearchRequest) => Promise<SearchResult>;
+    /** The streaming run behind /v1/search/stream. Absent with no search model: 503. */
+    searchStream?: (caller: Caller, request: SearchRequest, signal: AbortSignal) => AsyncIterable<SearchEvent>;
     logError?: (message: string, error: unknown) => void;
   },
 ) {
@@ -243,6 +248,56 @@ export function createApp(
       (options?.logError ?? console.error)("search agent failed", errorSummary(error));
       return c.json({ error: SEARCH_FAILED_MESSAGE }, 502);
     }
+  });
+
+  // ADR-029. Failures before the first byte are HTTP statuses (400, 503).
+  // After it, a failure is an error event. Exactly one terminal event.
+  app.post("/v1/search/stream", async (c) => {
+    const parsed = searchRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "invalid-query" }, 400);
+    }
+    const searchStream = options?.searchStream;
+    if (!searchStream) {
+      return c.json({ error: "search-unavailable" }, 503);
+    }
+    const caller = c.get("caller");
+    const abort = new AbortController();
+    c.req.raw.signal?.addEventListener("abort", () => abort.abort(), { once: true });
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let ended = false;
+        try {
+          for await (const event of searchStream(caller, parsed.data, abort.signal)) {
+            if (ended || abort.signal.aborted) {
+              break;
+            }
+            controller.enqueue(encoder.encode(encodeSearchEvent(event)));
+            ended = isTerminalSearchEvent(event);
+          }
+        } catch (error) {
+          (options?.logError ?? console.error)("search stream failed", errorSummary(error));
+        }
+        if (!ended && !abort.signal.aborted) {
+          controller.enqueue(
+            encoder.encode(encodeSearchEvent({ type: "error", message: SEARCH_FAILED_MESSAGE, retryable: true })),
+          );
+        }
+        controller.close();
+      },
+      cancel() {
+        abort.abort();
+      },
+    });
+    return new Response(body, {
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        "x-accel-buffering": "no",
+      },
+    });
   });
 
   app.post("/v1/uploads", async (c) => {

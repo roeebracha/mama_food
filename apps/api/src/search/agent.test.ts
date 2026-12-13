@@ -127,6 +127,7 @@ describe("search agent", () => {
         },
       ],
       webRecipes: [{ title: "פריטטה עגבניות", url: "https://example.co.il/frittata", snippet: "ביצים ועגבניות" }],
+      outcome: "found",
     });
     expect(records).toEqual([
       {
@@ -671,7 +672,8 @@ describe("caps", () => {
     });
     const result = await runSearchAgent(createMemoryStore(), cookA, { query: "עוגה" }, { modelId: "m", model, webSearch: fakeWebSearch(), log: () => {} });
     expect(model.doGenerateCalls).toHaveLength(SEARCH_AGENT_MAX_STEPS);
-    expect(result).toEqual({ answer: "", savedRecipes: [], webRecipes: [] });
+    // A cap with no finished answer is "no match", not an error.
+    expect(result).toEqual({ answer: "", savedRecipes: [], webRecipes: [], outcome: "no-match" });
   });
 });
 
