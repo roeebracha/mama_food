@@ -170,11 +170,15 @@ export function createSupabaseStore(
       }
       return this.listCategories(caller);
     },
-    async listRecipes(caller) {
-      const { data, error } = await clientFor(caller.jwt)
+    async listRecipes(caller, options) {
+      let query = clientFor(caller.jwt)
         .from("recipes")
         .select(RECIPE_EMBED)
         .order("updated_at", { ascending: false });
+      if (options?.limit !== undefined) {
+        query = query.limit(options.limit);
+      }
+      const { data, error } = await query;
       await throwIfError(error);
       return (data ?? []).map((row) => recipeFromEmbedded(row as EmbeddedRecipeRow));
     },

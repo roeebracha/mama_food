@@ -72,6 +72,29 @@ describe("supabase recipe reads", () => {
   });
 });
 
+describe("supabase recipe list limit", () => {
+  it("passes the limit to the query, and sends none without it", async () => {
+    const calls: string[] = [];
+    const result = Promise.resolve({ data: [embedded], error: null });
+    const query = {
+      select: () => query,
+      order: () => query,
+      limit(count: number) {
+        calls.push("limit:" + count);
+        return result;
+      },
+      then: result.then.bind(result),
+    };
+    const store = createSupabaseStore(
+      async () => undefined,
+      () => ({ from: () => query }) as unknown as SupabaseClient,
+    );
+    expect(await store.listRecipes(caller, { limit: 500 })).toHaveLength(1);
+    expect(await store.listRecipes(caller)).toHaveLength(1);
+    expect(calls).toEqual(["limit:500"]);
+  });
+});
+
 describe("supabase category delete", () => {
   it("maps a foreign-key violation to in-use", async () => {
     const store = createSupabaseStore(async () => undefined, () => {

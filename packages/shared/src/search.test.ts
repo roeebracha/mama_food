@@ -5,6 +5,12 @@ import {
   CHAT_HISTORY_MAX_TURN_CHARS,
   CHAT_HISTORY_MAX_TURNS,
   searchRequestSchema,
+  createSearchEventParser,
+  SEARCH_STREAM_MAX_BUFFER_CHARS,
+  encodeSearchEvent,
+  searchEventSchema,
+  searchResultSchema,
+  type SearchEvent,
 } from "./search";
 
 const turn = (role: "cook" | "mama", text: string) => ({ role, text });
@@ -89,5 +95,54 @@ describe("history alternation", () => {
     expect(ok([turn("cook", "א"), turn("mama", "ב"), turn("cook", "ג")])).toBe(false);
     expect(ok([turn("cook", "א"), turn("cook", "ב")])).toBe(false);
     expect(ok([turn("cook", "א"), turn("mama", "ב"), turn("mama", "ג"), turn("cook", "ד")])).toBe(false);
+  });
+});
+
+const result: SearchEvent = {
+  type: "result",
+  result: { answer: "נסו שקשוקה.", savedRecipes: [], webRecipes: [], outcome: "no-match" },
+};
+
+describe("search events", () => {
+  it("frames each event as one data line and a blank line, with no event name", () => {
+    expect(encodeSearchEvent({ type: "text", delta: "נסו" })).toBe('data: {"type":"text","delta":"נסו"}\n\n');
+    expect(encodeSearchEvent(result)).not.toContain("event:");
+  });
+
+  it("parses frames split across chunks, in order, and skips comments", () => {
+    const events: SearchEvent[] = [
+      { type: "status", tool: "findSavedRecipes", phase: "start" },
+      { type: "status", tool: "findSavedRecipes", phase: "end" },
+      { type: "text", delta: "נסו " },
+      result,
+    ];
+    const wire = ": keep-alive\n\n" + events.map(encodeSearchEvent).join("");
+    const parse = createSearchEventParser();
+    const parsed: SearchEvent[] = [];
+    for (let index = 0; index < wire.length; index += 7) {
+      parsed.push(...parse(wire.slice(index, index + 7)));
+    }
+    expect(parsed).toEqual(events);
+  });
+
+  it("rejects an unknown tool, a result without an outcome, and a frame that is not an event", () => {
+    expect(searchEventSchema.safeParse({ type: "status", tool: "deleteRecipe", phase: "start" }).success).toBe(false);
+    expect(
+      searchEventSchema.safeParse({ type: "result", result: { answer: "", savedRecipes: [], webRecipes: [] } }).success,
+    ).toBe(false);
+    expect(() => createSearchEventParser()('data: {"type":"nope"}\n\n')).toThrow();
+  });
+
+  it("keeps the JSON result's outcome optional for older servers and phones", () => {
+    expect(searchResultSchema.safeParse({ answer: "", savedRecipes: [], webRecipes: [] }).success).toBe(true);
+  });
+});
+
+describe("search event parser buffer cap", () => {
+  it("throws when one unfinished frame grows past 256 KB", () => {
+    const parse = createSearchEventParser();
+    expect(SEARCH_STREAM_MAX_BUFFER_CHARS).toBe(256 * 1024);
+    parse("data: " + "x".repeat(SEARCH_STREAM_MAX_BUFFER_CHARS - 6));
+    expect(() => parse("x")).toThrow("too large");
   });
 });

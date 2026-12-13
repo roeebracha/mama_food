@@ -670,6 +670,18 @@ The server still keeps no history. Considered:
 
 The history is the cook's own text and gets the same trust as the question. A forged "mama" turn can steer only that cook's answer; the tools still read through RLS and write nothing.
 
+**Update (MAM-4, review and security).** Changes made in review of the two updates above:
+
+- **Tools.** Each tool's output is one zod schema, declared once: `execute` parses it and `collectCards` reads it back with the same schema. Every input `.describe()` carries a Hebrew example, and a test enforces it. The cook's library loads once per run (`searchLibrary`, at most 500 recipes) and all three saved-recipe tools share it; `getSavedRecipe` reads from it, so a run makes one JWT query. There is still no write tool and no service-role path; a test checks that a run calls no store write.
+- **Saved recipes are untrusted data.** The model reads every saved-recipe result inside a `<saved_recipe_data trust="untrusted">` block (`toModelOutput`), with URLs replaced by `[קישור הוסר]`, the delimiter removed from the text, lines capped at 300 characters, notes at 1,000, and lists at 60 ingredients and 40 steps. `recipeSchema` has no size bounds, so these caps are what keep one recipe from filling the context. Web snippets are already one line of 200 characters.
+- **Memory.** `history` must alternate, start with the cook and end with Mama (`chatHistorySchema`); anything else is a 400. Boundary tests cover 6/8 turns, 500/501 characters a turn and 2,000/2,001 in total. The agent no longer receives the turns as `user`/`assistant` messages: they are folded into one user message, in a `<chat_history trust="untrusted">` block with one line per turn, before the question. No assistant turn comes from the client.
+- **Step cap.** Still 5 steps, 2,000 output tokens per call, and 45 seconds. A run that hits the step or token cap with no finished answer is "no match", not an error.
+- **Tool errors.** A thrown tool (the SDK records a `tool-error` part and lets the model go on) fails the run as a technical error: 502 on the JSON route, an error event on the stream (ADR-029). It is never reported as "no match". A web `{ error }` counts only when the web search was the only tool that ran.
+- **Grounding scrub.** After `completeSentences`, any answer sentence with `http(s)://` or a uuid is dropped. The log line adds `groundingViolations`, a count.
+- **Logs.** The route logs a failure as `{ name, message }` only, never the error object, which can carry the provider's request and response bodies.
+- **Evals.** `apps/api/src/search/eval/` (see the eval PR): a CI tier on `MockLanguageModelV4` and a live `eval:search` tier tagged real-api, run only with Roee's approval and never in CI.
+- **Per-user cap: deferred.** The request bounds above apply, and an empty `SEARCH_AGENT_MODEL` returns 503. The trigger to add a cap is opening the route beyond testers. A real cap needs a `search_events(user_id, created_at)` table with RLS, an index and a pgTAP test, which is a schema change Roee approves. It follows ADR-020: count under the cook's JWT, a 429 with a Hebrew sentence, and limits from env with safe fallbacks.
+
 ---
 
 ## ADR-025 — One Mama on screen, in a dock when a screen has none
@@ -824,6 +836,36 @@ flowchart LR
 
 ---
 
+## ADR-029 — Search answers stream as SSE events
+
+**Status:** Accepted.
+
+**Context.** A search takes several seconds: the agent calls one to three tools, then writes. The cook stares at "מאמא חושבת…" with no sign of progress. MAM-4 asked for a streamed answer.
+
+**Decision.** `POST /v1/search/stream` takes the same auth and the same `searchRequestSchema` as `/v1/search`. Failures before the first byte are HTTP statuses: 401, 400 for a bad request, 503 when `SEARCH_AGENT_MODEL` is empty. After that, the response is `text/event-stream` with `Cache-Control: no-cache, no-transform`, and every event is one `data: <json>\n\n` frame, with no named events. Events are `searchEventSchema` in `packages/shared/src/search.ts`, a zod discriminated union on `type`:
+
+- `status { tool, phase: "start" | "end" }`, where `tool` is one of the four tool names. The phone maps names to Hebrew labels.
+- `text { delta }`, the model's words as it writes them.
+- `result { result }`: `SearchResult` plus a required `outcome`.
+- `error { message, retryable }`, with a Hebrew sentence.
+
+A stream ends with exactly one terminal event, `result` or `error`. `result` is authoritative: the server runs `completeSentences` and the grounding scrub (ADR-024) before sending it, it replaces any streamed text, and only it carries cards (from `collectCards`). A new `status:start` clears a streamed preamble ("רגע, אני בודקת…"). A tool error ends in an `error` event, never a no-match `result`. The client's abort and the 45-second timeout are combined with `AbortSignal.any`; an abort reaches the model call, and nothing more is sent.
+
+**Outcome.** Computed in code, not by the model: `found` = at least one card; `no-match` = a search tool ran and returned no cards, or a step or token cap ended the run with no finished answer; `no-tool` = the agent answered without calling a tool. The JSON `/v1/search` stays and returns `outcome` too, as `.optional()` in the schema, so older phones and servers keep working.
+
+**Phone.** `askMamaStream` in `apps/mobile/lib/api/search-stream.ts` uses a named `import { fetch } from "expo/fetch"`, reads the body with `getReader` and `TextDecoder`, and parses frames with the shared `createSearchEventParser`. Tests inject `fetch`. There is no AI SDK on the phone. Wiring it into the chat screen is a follow-up; until then the chat uses the JSON route.
+
+**Hosting.** `api/index.ts` wraps the Hono app with `@hono/node-server`'s `getRequestListener`, which writes a `ReadableStream` body to the Node response chunk by chunk, and `.vc-config.json` sets `supportsResponseStreaming: true` (ADR-027). A test serves the route through the same wrapper on a real socket and gets the first frame before the run finishes. It was not checked on a Vercel deployment. Streaming is its own PR so it can be reverted alone if hosting buffers.
+
+**Rejected.**
+
+- WebSocket. A second protocol, a connection to keep alive, and nothing to send from the phone mid-answer.
+- An `EventSource` polyfill. `EventSource` is GET-only with no auth header, and the question and history are a POST body.
+- The AI SDK's UI message stream and `useChat`. It would put the AI SDK on the phone and a second chat state next to the thread the app already keeps, and its parts carry tool inputs and outputs the phone must not render.
+- Streaming cards as tools return. A card would show before the answer that explains it, and the scrubbed result would have to retract them.
+
+---
+
 ## Index
 
 | ID | Decision |
@@ -855,3 +897,4 @@ flowchart LR
 | 026 | An extraction job reads one photo or one page; `link` recipes keep `source_url`; URL shape is checked in `packages/shared`, fetch permission later in `apps/api` |
 | 027 | The API ships to Vercel as one esbuild bundle in `apps/api/.vercel/output`, built by `apps/api/vercel.json` with the framework preset off; `@mama/shared` stays source |
 | 028 | Hosting settings are Terraform in `infra/vercel`; state is local; Roee applies; integration-owned variables stay with the integration |
+| 029 | Search answers stream as SSE: `POST /v1/search/stream`, `data:` frames of `searchEventSchema` (status, text, result, error), one terminal event; `result` is authoritative; outcome found / no-match / no-tool is computed in code |
