@@ -434,6 +434,8 @@ export type SearchDeps = {
   webSearch?: Tool;
   log?: (message: string, record: SearchRunRecord) => void;
   now?: () => number;
+  /** For the eval harness: how the run ended and which tools ran. Never text. */
+  onRun?: (info: { finishReason: string; tools: string[] }) => void;
 };
 
 /** The delimiter around the client-sent thread. */
@@ -525,12 +527,14 @@ function finishRun(
   base: { modelId: string; historyTurns: number },
   ms: number,
   log: NonNullable<SearchDeps["log"]>,
+  onRun?: SearchDeps["onRun"],
 ): SearchResult & { outcome: SearchOutcome } {
   const toolResults = run.steps.flatMap((step) => step.toolResults);
   const toolErrors = run.steps.flatMap((step) =>
     step.content.flatMap((part) => (part.type === "tool-error" ? [{ toolName: part.toolName ?? "unknown" }] : [])),
   );
   const tools = [...toolResults, ...toolErrors].map((part) => part.toolName);
+  onRun?.({ finishReason: run.finishReason, tools });
   const usage = {
     steps: run.steps.length,
     tools,
@@ -585,7 +589,7 @@ export async function runSearchAgent(
     log("search agent run", { ...failed, ms: now() - started });
     throw error;
   }
-  return finishRun(result, base, now() - started, log);
+  return finishRun(result, base, now() - started, log, deps.onRun);
 }
 
 /**
@@ -638,7 +642,7 @@ export async function* streamSearchAgent(
     const [steps, text, finishReason, totalUsage] = await Promise.all([run.steps, run.text, run.finishReason, run.totalUsage]);
     let result;
     try {
-      result = finishRun({ steps, text, finishReason, totalUsage }, base, now() - started, log);
+      result = finishRun({ steps, text, finishReason, totalUsage }, base, now() - started, log, deps.onRun);
     } catch {
       // finishRun already logged the technical failure.
       yield failed;
