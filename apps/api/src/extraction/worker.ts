@@ -20,6 +20,18 @@ import { fetchRecipePage, PageFetchError, type PageFetchRefusal } from "./page-f
 import { recipeFromPage } from "./page-recipe";
 import { textFromHtml } from "./page-text";
 
+/**
+ * What may be written to a log about a link the cook shared: its origin, never
+ * its path, query or fragment, which can hold a share token or a session id.
+ */
+export function siteForLog(value: string): string {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return "(not a web address)";
+  }
+}
+
 export type ExtractionLog = (message: string, error: unknown) => void;
 
 function defaultLog(message: string, error: unknown): void {
@@ -219,9 +231,13 @@ async function runPageExtraction(input: {
   } catch (error) {
     const reason: PageFetchRefusal =
       error instanceof PageFetchError ? error.reason : "unreadable";
-    // The address stays in the log. It is the cook's link, not a secret, and a
-    // refusal is the one thing we need to be able to explain.
-    input.log("extraction page fetch failed", { jobId: input.job.id, url: sourceUrl, reason });
+    // Only the site is logged. The path and query of a shared link can carry a
+    // token (a share key, a session id) and belong to the cook, not to our logs.
+    input.log("extraction page fetch failed", {
+      jobId: input.job.id,
+      site: siteForLog(sourceUrl),
+      reason,
+    });
     const failed = failJob(input.job, pageFailureMessage(reason));
     await input.store.saveJob(input.caller, failed);
     return failed;
@@ -229,7 +245,7 @@ async function runPageExtraction(input: {
 
   const published = recipeFromPage(page.html);
   if (published) {
-    input.log("extraction read the page's own recipe", { jobId: input.job.id, url: page.url });
+    input.log("extraction read the page's own recipe", { jobId: input.job.id, site: siteForLog(page.url) });
     const done = finishJob(input.job, draftFromModel(published, input.job));
     await input.store.saveJob(input.caller, done);
     return done;
@@ -237,7 +253,7 @@ async function runPageExtraction(input: {
 
   const text = textFromHtml(page.html, limits.maxChars);
   if (text.length < 200) {
-    input.log("extraction page has too little text", { jobId: input.job.id, url: page.url });
+    input.log("extraction page has too little text", { jobId: input.job.id, site: siteForLog(page.url) });
     const failed = failJob(input.job, PAGE_NO_RECIPE_MESSAGE);
     await input.store.saveJob(input.caller, failed);
     return failed;

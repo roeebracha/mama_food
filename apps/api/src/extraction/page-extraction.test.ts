@@ -11,7 +11,7 @@ import {
   PAGE_REFUSED_MESSAGE,
 } from "./messages";
 import { PageFetchError } from "./page-fetch";
-import { runScheduledExtraction } from "./worker";
+import { runScheduledExtraction, siteForLog } from "./worker";
 
 const caller: Caller = { userId: "user-a", jwt: "token-a" };
 
@@ -197,9 +197,10 @@ describe("a link extraction job", () => {
     expect(failed.error).toBe(PAGE_EXTRACTION_FAILED_MESSAGE);
   });
 
-  it("logs the refusal with the address, and keeps the address out of what it stores", async () => {
+  it("logs the refusal with the site only, and keeps the address out of what it stores", async () => {
     const store = createMemoryStore();
-    const job = await linkJob(store, "https://example.com/recipe");
+    const link = "https://example.com/share/abc123?token=SECRET&session=s-1#frag";
+    const job = await linkJob(store, link);
     const logged: { message: string; detail: unknown }[] = [];
     const failed = await runScheduledExtraction({
       store,
@@ -215,7 +216,48 @@ describe("a link extraction job", () => {
       log: (message, detail) => logged.push({ message, detail }),
     });
     expect(logged[0]?.message).toContain("page fetch failed");
-    expect(JSON.stringify(logged[0]?.detail)).toContain("https://example.com/recipe");
+    expect(logged[0]?.detail).toEqual({
+      jobId: job.id,
+      site: "https://example.com",
+      reason: "host-not-public",
+    });
+    expect(JSON.stringify(logged)).not.toContain("SECRET");
+    expect(JSON.stringify(logged)).not.toContain("abc123");
     expect(failed.error).not.toContain("example.com");
+  });
+
+  it("never logs the path or query of a page it did read, whether or not it found a recipe", async () => {
+    const link = "https://example.com/p/xyz789?token=SECRET";
+    for (const html of [htmlWithRecipe(), "<p>קצר</p>"]) {
+      const store = createMemoryStore();
+      const job = await linkJob(store, link);
+      const logged: { message: string; detail: unknown }[] = [];
+      await runScheduledExtraction({
+        store,
+        caller,
+        job,
+        readImage: async () => null,
+        fetchPage: async () => ({ url: link, html }),
+        pageLimits: limits,
+        modelId: "test-model",
+        callModel: neverCalled(),
+        log: (message, detail) => logged.push({ message, detail }),
+      });
+      expect(logged.length).toBeGreaterThan(0);
+      expect(JSON.stringify(logged)).toContain("https://example.com");
+      expect(JSON.stringify(logged)).not.toContain("SECRET");
+      expect(JSON.stringify(logged)).not.toContain("xyz789");
+    }
+  });
+});
+
+describe("siteForLog", () => {
+  it("keeps the origin and drops the path, query, fragment and credentials", () => {
+    expect(siteForLog("https://user:pw@example.com:443/a/b?q=1#f")).toBe("https://example.com");
+    expect(siteForLog("http://example.com:8080/x?token=1")).toBe("http://example.com:8080");
+  });
+
+  it("does not echo something that is not an address", () => {
+    expect(siteForLog("not a url ?token=SECRET")).toBe("(not a web address)");
   });
 });
