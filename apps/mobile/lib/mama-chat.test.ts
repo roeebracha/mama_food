@@ -1,8 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { EMPTY_ANSWER, isThinking, mamaAiHref, reduceChat, siteName, type ChatMessage } from "./mama-chat";
+import { EMPTY_ANSWER, failedAnswerId, isThinking, mamaAiHref, reduceChat, siteName, type ChatMessage } from "./mama-chat";
 
 const asked = reduceChat([], { type: "ask", cookId: "c1", mamaId: "m1", text: "יש לי ביצים" });
+
+describe("failedAnswerId", () => {
+  const failed = reduceChat(asked, { type: "failed", mamaId: "m1", message: "אוי" });
+
+  it("names the last answer while it failed", () => {
+    expect(failedAnswerId(failed, null)).toBe("m1");
+    expect(failedAnswerId([], null)).toBeNull();
+    expect(failedAnswerId(asked, null)).toBeNull();
+  });
+
+  it("goes quiet once the cook acknowledges it by typing, and stays quiet for that answer", () => {
+    expect(failedAnswerId(failed, "m1")).toBeNull();
+  });
+
+  it("clears when the cook asks again, and returns for the next failure", () => {
+    const again = reduceChat(failed, { type: "ask", cookId: "c2", mamaId: "m2", text: "ועכשיו בלי בצל?" });
+    expect(failedAnswerId(again, null)).toBeNull();
+    const failedAgain = reduceChat(again, { type: "failed", mamaId: "m2", message: "אוי" });
+    expect(failedAnswerId(failedAgain, "m1")).toBe("m2");
+  });
+});
 
 describe("reduceChat", () => {
   it("adds the cook's bubble and a thinking bubble from Mama", () => {

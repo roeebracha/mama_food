@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -15,6 +17,7 @@ import {
   MAMA_DOCK_EDGE,
   MAMA_DOCK_GAP,
   MAMA_DOCK_SIZE,
+  MAMA_MIN_SIZE,
   stageMode,
   type MamaScene,
 } from "./mama-stage";
@@ -144,5 +147,18 @@ describe("the chat bubble", () => {
     const docked = dockRect(frame, 336 + MAMA_DOCK_GAP);
     const layout = bubbleLayout(frame, docked, 47);
     expect(layout.maxHeight).toBe(docked.y - MAMA_BUBBLE_GAP - 47 - MAMA_DOCK_EDGE);
+  });
+});
+
+describe("the smallest Mama", () => {
+  it("is 56pt, and the dock is not below it", () => {
+    expect(MAMA_MIN_SIZE).toBe(56);
+    expect(MAMA_DOCK_SIZE).toBeGreaterThanOrEqual(MAMA_MIN_SIZE);
+  });
+
+  it("is what the thinking Mama in the chat is drawn at", () => {
+    const thread = readFileSync(new URL("../components/mama-chat-thread.tsx", import.meta.url), "utf8");
+    const sizes = [...thread.matchAll(/<Mama\b[^>]*\bsize=\{([^}]+)\}/g)].map((match) => match[1]);
+    expect(sizes).toEqual(["MAMA_MIN_SIZE"]);
   });
 });

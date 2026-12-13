@@ -7,8 +7,8 @@ import { useMamaStage } from "@/components/mama-provider";
 import { Text } from "@/components/ui/text";
 import { colors } from "@/lib/design-tokens";
 import { reactionExpired, reactionTimeLeft } from "@/lib/mama-director";
-import { mamaAiHref } from "@/lib/mama-chat";
-import { chatState, type MamaState } from "@/lib/mama-state-machine";
+import { failedAnswerId, mamaAiHref } from "@/lib/mama-chat";
+import { chatState, mamaLook, type MamaState } from "@/lib/mama-state-machine";
 import {
   artTransform,
   boxOffset,
@@ -87,6 +87,8 @@ function Stage() {
   const { thinking, messages } = useMamaChat();
   const { colorScheme } = useColorScheme();
   const [bubbleOpen, setBubbleOpen] = useState(false);
+  // The failed answer the cook has moved on from by typing: Mama's `oops` ends there (lib/mama-chat.ts).
+  const [acknowledgedFailure, setAcknowledgedFailure] = useState<string | null>(null);
   const reduceMotion = useReducedMotion();
   const router = useRouter();
   const stageRef = useRef<ComponentRef<typeof View>>(null);
@@ -197,12 +199,9 @@ function Stage() {
   const chatting = docked && bubbleOpen;
   // Reactions play only in the dock, and not over the chat. A hero or a hidden screen keeps its own pose.
   const playing = docked && !bubbleOpen ? reaction : null;
-  const lastMessage = messages.at(-1);
+  const failedAnswer = failedAnswerId(messages, acknowledgedFailure);
   const mamaState: MamaState = chatting
-    ? chatState({
-        thinking,
-        lastFailed: lastMessage?.role === "mama" && lastMessage.status === "failed",
-      })
+    ? chatState({ thinking, lastFailed: failedAnswer !== null })
     : playing
       ? playing.state
       : target.mode === "off"
@@ -255,16 +254,24 @@ function Stage() {
     return () => clearTimeout(timer);
   }, [reaction, docked, reduceMotion, finishReaction]);
 
-  const playingLine = playing?.line;
+  // What Mama says beside the dock: a reaction's line, or her `oops` line over a failed answer.
+  // Both are said aloud to a screen reader, once per caption (a new key says the same line again).
+  const caption: { key: string; line: string } | null = playing
+    ? { key: `reaction-${playing.id}`, line: playing.line }
+    : chatting && failedAnswer !== null && mamaState === "system_error"
+      ? { key: `failed-${failedAnswer}`, line: mamaLook("system_error").line }
+      : null;
+  const captionKey = caption?.key ?? null;
+  const captionLine = caption?.line ?? null;
   useEffect(() => {
-    if (playingLine) {
-      AccessibilityInfo.announceForAccessibility(playingLine);
+    if (captionKey !== null && captionLine !== null) {
+      AccessibilityInfo.announceForAccessibility(captionLine);
     }
-  }, [playingLine]);
+  }, [captionKey, captionLine]);
 
   // What Mama says sits beside the dock, toward the middle of the screen, moved like the box.
   const lineOffset =
-    playing && target.mode === "dock" && frame
+    caption && target.mode === "dock" && frame
       ? {
           x:
             target.rect.x +
@@ -352,9 +359,9 @@ function Stage() {
           style={StyleSheet.absoluteFill}
         />
       </Animated.View>
-      {playing && lineOffset ? (
+      {caption && lineOffset ? (
         <Animated.View
-          key={playing.id}
+          key={caption.key}
           accessibilityElementsHidden
           entering={FadeIn.duration(FADE_MS)}
           exiting={FadeOut.duration(FADE_MS)}
@@ -374,7 +381,7 @@ function Stage() {
         >
           {/* NativeWind styles a plain View; an Animated.View drops className on web. */}
           <View className="bg-card border-border rounded-full border px-4 py-2 shadow-sm shadow-black/10">
-            <Text variant="label">{playing.line}</Text>
+            <Text variant="label">{caption.line}</Text>
           </View>
         </Animated.View>
       ) : null}
@@ -382,6 +389,11 @@ function Stage() {
         <MamaBubble
           layout={bubbleLayout(frame, target.rect, insets.top)}
           onClose={closeBubble}
+          onInput={() => {
+            if (failedAnswer !== null) {
+              setAcknowledgedFailure(failedAnswer);
+            }
+          }}
           onExpand={() => {
             closeBubble();
             router.push(mamaAiHref());

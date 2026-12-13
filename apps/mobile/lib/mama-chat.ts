@@ -61,6 +61,16 @@ export function reduceChat(messages: readonly ChatMessage[], action: ChatAction)
   }
 }
 
+/**
+ * The id of the failed answer Mama is still sorry about, or null. It is the last message
+ * while it failed, until the cook acknowledges it by typing (`acknowledgedId`); asking again
+ * adds new messages, so it clears by itself then.
+ */
+export function failedAnswerId(messages: readonly ChatMessage[], acknowledgedId: string | null): string | null {
+  const last = messages.at(-1);
+  return last?.role === "mama" && last.status === "failed" && last.id !== acknowledgedId ? last.id : null;
+}
+
 /** True while Mama is still answering, so the input does not send a second question. */
 export function isThinking(messages: readonly ChatMessage[]): boolean {
   return messages.some((message) => message.role === "mama" && message.status === "thinking");

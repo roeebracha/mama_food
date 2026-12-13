@@ -33,10 +33,13 @@ export function MamaBubble({
   layout,
   onClose,
   onExpand,
+  onInput,
 }: {
   layout: BubbleLayout;
   onClose: () => void;
   onExpand: () => void;
+  /** The cook typed in the field. */
+  onInput?: () => void;
 }) {
   const { messages, thinking, ask } = useMamaChat();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -100,6 +103,7 @@ export function MamaBubble({
           </ScrollView>
           <ChatInput
             className="px-3 pb-3 pt-1"
+            onInput={onInput}
             onSend={ask}
             thinking={thinking}
           />

@@ -29,6 +29,8 @@ export const DEFAULT_SCENE: MamaScene = { placement: "dock" };
 
 /** Dock diameter in points: the smallest size Mama still reads at (design/README.md, Meet Mama). */
 export const MAMA_DOCK_SIZE = 64;
+/** Below this Mama stops reading and the app icon stands in (design/README.md, Size): the toast and dock minimum. */
+export const MAMA_MIN_SIZE = 56;
 /** Distance from the screen's end edge (the left, in RTL). */
 export const MAMA_DOCK_EDGE = 16;
 /** Space between the dock and whatever is under it. */
