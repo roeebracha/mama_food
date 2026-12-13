@@ -67,18 +67,80 @@ export const webRecipeSchema = z.object({
   snippet: z.string(),
 });
 
+/** The agent's four tools. The phone maps each one to a Hebrew label. */
+export const searchToolNameSchema = z.enum(["findSavedRecipes", "findSavedRecipesByName", "getSavedRecipe", "searchWebRecipes"]);
+
+/**
+ * How a search ended, computed in code, not by the model (ADR-029):
+ * found = at least one card; no-match = a search tool ran and returned no
+ * cards, or a cap was hit with no finished answer; no-tool = the agent
+ * answered without calling a tool.
+ */
+export const searchOutcomeSchema = z.enum(["found", "no-match", "no-tool"]);
+
 /**
  * The cards come from tool results, not from the model's text, so a recipe id
  * or a URL cannot be invented. `answer` is a short Hebrew summary.
+ * `outcome` is optional on the JSON route, so an older server or phone still parses.
  */
 export const searchResultSchema = z.object({
   answer: z.string(),
   savedRecipes: z.array(savedRecipeMatchSchema),
   webRecipes: z.array(webRecipeSchema),
+  outcome: searchOutcomeSchema.optional(),
 });
+
+/**
+ * One event of POST /v1/search/stream, sent as `data: <json>\n\n` with no
+ * named events (ADR-029). Exactly one terminal event ends a stream: result or
+ * error. `result` is authoritative: it replaces any streamed text, and only
+ * it carries cards. A new status:start clears a streamed preamble.
+ */
+export const searchEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("status"), tool: searchToolNameSchema, phase: z.enum(["start", "end"]) }),
+  z.object({ type: z.literal("text"), delta: z.string() }),
+  z.object({ type: z.literal("result"), result: searchResultSchema.extend({ outcome: searchOutcomeSchema }) }),
+  z.object({ type: z.literal("error"), message: z.string().min(1), retryable: z.boolean() }),
+]);
+
+/** One SSE frame: a single data line and a blank line. */
+export function encodeSearchEvent(event: SearchEvent): string {
+  return `data: ${JSON.stringify(searchEventSchema.parse(event))}\n\n`;
+}
+
+/**
+ * Reads SSE text in whatever chunks the network gives and returns the
+ * complete events so far. A frame split across chunks waits for the rest.
+ * Lines that are not `data:` (comments, keep-alives) are skipped; a frame
+ * that fails the schema throws, so a broken server is an error, not silence.
+ */
+export function createSearchEventParser(): (chunk: string) => SearchEvent[] {
+  let buffer = "";
+  return (chunk) => {
+    buffer += chunk.replace(/\r\n/g, "\n");
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+    return frames.flatMap((frame) => {
+      const data = frame
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).replace(/^ /, ""))
+        .join("\n");
+      return data === "" ? [] : [searchEventSchema.parse(JSON.parse(data))];
+    });
+  };
+}
+
+/** True for the events that end a stream. */
+export function isTerminalSearchEvent(event: SearchEvent): boolean {
+  return event.type === "result" || event.type === "error";
+}
 
 export type ChatTurn = z.infer<typeof chatTurnSchema>;
 export type SearchRequest = z.infer<typeof searchRequestSchema>;
 export type SavedRecipeMatch = z.infer<typeof savedRecipeMatchSchema>;
 export type WebRecipe = z.infer<typeof webRecipeSchema>;
 export type SearchResult = z.infer<typeof searchResultSchema>;
+export type SearchToolName = z.infer<typeof searchToolNameSchema>;
+export type SearchOutcome = z.infer<typeof searchOutcomeSchema>;
+export type SearchEvent = z.infer<typeof searchEventSchema>;
