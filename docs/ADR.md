@@ -668,7 +668,16 @@ The dock also hides while the keyboard is up and before sign-in. Tapping it open
 
 **Update: the chat bubble.** Tapping the dock no longer navigates. It opens a speech bubble above Mama, across the screen, with its tail pointing at her and a scrim behind it. Mama stays in the dock and plays `read` while she answers, so the bubble draws no Mama of its own. When the keyboard opens, the dock rides on top of it and the bubble on top of her (`dockBottom` with `keyboardHeight`, `bubbleLayout` in `lib/mama-stage.ts`); while the bubble is closed, the keyboard still hides the dock. The bubble and the mamaAI tab show one thread, held by `MamaChatProvider` in memory and cleared when the cook changes. "Continue in the full chat" is therefore only navigation, not a second search request. The server still keeps no history (ADR-024). The bubble closes on the scrim, on Mama, on its close button, on Android's back button, when a saved recipe in it opens, and when Mama leaves the dock. Reactions wait while it is open. `ChatMessageView`, `StarterQuestions` and `ChatInput` are shared by both windows.
 
-**Next.** Errors (`oops`) and favorites (`love`) become events when their poses are added. The bubble can grow into a sheet if conversations get long, without changing the stage.
+**Update: one state machine (MAM-3).** Poses were still chosen in several places: each `MamaSlot` passed a pose, the stage hard-coded `read` and `idle` for the chat, and the director held its own lines. Now one pure table, `MAMA_LOOKS` in `lib/mama-state-machine.ts`, maps an app state (`loading`, `extracting`, `extracting.finishing`, `coach`, `input_error`, `system_error`, `welcome`, …) to a pose and a line. `MamaSlot` takes `state`, not `pose`. The director still decides *whether* a reaction plays (cooldown, TTL, once per recipe) and then asks the table how it looks. Helpers that derive a state from data are in the same module and tested: `extractionState` (queued photo → `snap`, reading → `read`, after 4 seconds of `processing` → `taste`, failed → `confused`) and `chatState` (answering → `read`, failed answer → `oops`). The app now ships all 16 poses.
+
+- `oops` is a state, not a reaction. A reaction plays only in the dock, and the screens where saves and uploads fail (review, preview) hide the dock for a focused form or a photo, so an `oops` reaction there would be dropped by the TTL. Instead, a library load that fails on our side or the network sets `loadFailed` in `LibraryProvider` (it used to clear the library and show an empty list, which said "you have no recipes" when the truth was "we could not reach the server"). Home and the recipe list show `oops` with a retry. A failed chat answer shows `oops` in the dock.
+- `wave` is a reaction, `signed.in`, sent by the sign-in screen when a sign-in succeeds. A session restored at launch gets no wave. Like a save, it always plays.
+- A failed extraction job says only a Hebrew sentence, not whether the photo or our system failed, so every failure stays `confused`. A follow-up adds the failure kind to the job and sends system failures to `oops`.
+- `taste` is time-based because the job has no steps. Four seconds is a product choice: long enough that a fast job never shows it, short enough that a typical job does.
+- Offline is `system_error` until the app detects the network; there is no `netinfo` dependency.
+- `love` and `timer` ship before any screen plays them, by the owner's choice. They cost two Lottie files in the bundle.
+
+**Next.** A failure kind on extraction jobs (input or system). Favourites play `love`. The bubble can grow into a sheet if conversations get long, without changing the stage.
 
 **Also considered.**
 
@@ -677,7 +686,7 @@ The dock also hides while the keyboard is up and before sign-in. Tapping it open
 - A global store (zustand) for the scene. The app keeps state in context with reducers (`AuthProvider`, `LibraryProvider`). One more context is the smaller change.
 - `@gorhom/bottom-sheet` for the chat. The owner chose a small bubble by Mama. A sheet can come later without changing the stage.
 
-**Consequences.** A new screen gets the dock unless it says otherwise. A large Mama on a screen is a `MamaSlot`, not a `<Mama>`. A screen that still draws its own Mama must declare `hidden` in the same change. A bottom bar that the dock would cover must pass its height as `lift`. Do not position Mama from a screen, and do not pick her reaction pose from a screen; send an event. The dock is 64pt, the smallest size in the design system's table, and smaller than that she stops reading.
+**Consequences.** A new screen gets the dock unless it says otherwise. A large Mama on a screen is a `MamaSlot` with a `state`, not a `<Mama>` and not a pose. A new look is a row in `MAMA_LOOKS`. A screen that still draws its own Mama must declare `hidden` in the same change. A bottom bar that the dock would cover must pass its height as `lift`. Do not position Mama from a screen, and do not pick her reaction pose from a screen; send an event. The dock is 64pt, the smallest size in the design system's table, and smaller than that she stops reading.
 
 ---
 

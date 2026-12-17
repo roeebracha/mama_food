@@ -7,6 +7,8 @@ export type LibraryState = {
   categories: Category[];
   previews: Record<string, string>;
   ready: boolean;
+  /** The last load failed on our side or the network (not a sign-out). The list shows `oops` and a retry. */
+  loadFailed: boolean;
 };
 
 export type LibraryAction =
@@ -17,6 +19,9 @@ export type LibraryAction =
   | { type: "delete-category"; id: string }
   | { type: "replace"; recipes: Recipe[]; categories: Category[] }
   | { type: "ready" }
+  /** A retry after a failed load started. */
+  | { type: "loading" }
+  | { type: "load-failed" }
   | { type: "clear" }
   | { type: "local-fixtures" };
 
@@ -70,13 +75,17 @@ export function reduceLibrary(state: LibraryState, action: LibraryAction): Libra
       };
     }
     case "replace":
-      return { ...state, recipes: action.recipes, categories: action.categories, ready: true };
+      return { ...state, recipes: action.recipes, categories: action.categories, ready: true, loadFailed: false };
     case "ready":
       return { ...state, ready: true };
+    case "loading":
+      return { ...state, ready: false, loadFailed: false };
+    case "load-failed":
+      return { ...state, ready: true, loadFailed: true };
     case "clear":
-      return { recipes: [], categories: [], previews: {}, ready: true };
+      return { recipes: [], categories: [], previews: {}, ready: true, loadFailed: false };
     case "local-fixtures":
-      return { recipes: mockRecipes, categories: mockCategories, previews: {}, ready: true };
+      return { recipes: mockRecipes, categories: mockCategories, previews: {}, ready: true, loadFailed: false };
     default:
       return state;
   }

@@ -33,7 +33,7 @@ function RecipeList({ initialQuery, initialCategoryId }: { initialQuery: string;
   const [query, setQuery] = useState(initialQuery);
   const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId);
   const [layout, setLayout] = useState<RecipeLayout>("list");
-  const { ready, recipes, categories: storedCategories, previewFor } = useLibrary();
+  const { ready, loadFailed, reload, recipes, categories: storedCategories, previewFor } = useLibrary();
 
   const categories = useMemo(
     () => [...storedCategories].sort((left, right) => left.sortOrder - right.sortOrder),
@@ -91,14 +91,25 @@ function RecipeList({ initialQuery, initialCategoryId }: { initialQuery: string;
         </View>
       </View>
 
-      {!ready ? (
+      {loadFailed ? (
+        <View className="flex-1 items-center justify-center gap-3 px-8">
+          <MamaSlot size={160} state="system_error" />
+          <Text className="text-center" variant="title2">
+            לא הצלחתי להביא את המתכונים
+          </Text>
+          <Text className="text-muted-foreground text-center">אולי אין חיבור לאינטרנט. ננסה שוב?</Text>
+          <Button onPress={reload} variant="secondary">
+            <Text>ננסה שוב</Text>
+          </Button>
+        </View>
+      ) : !ready ? (
         <View className="flex-1 items-center justify-center gap-2 px-8">
-          <MamaSlot delayMs={MAMA_DELAY_MS} pose="stir" size={180} />
+          <MamaSlot delayMs={MAMA_DELAY_MS} size={180} state="loading" />
           <Text className="text-muted-foreground text-center">רגע, אני מביאה את המתכונים…</Text>
         </View>
       ) : results.length === 0 ? (
         <View className="flex-1 items-center justify-center gap-3 px-8">
-          <MamaSlot pose={filtering ? "search" : "sleep"} size={160} />
+          <MamaSlot size={160} state={filtering ? "searching" : "coach"} />
           <Text className="text-center" variant="title2">
             {filtering ? "לא מצאנו מתכון כזה" : "עדיין אין מתכונים"}
           </Text>

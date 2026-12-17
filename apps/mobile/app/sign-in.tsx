@@ -1,4 +1,5 @@
 import { useAuth } from "@/components/auth-provider";
+import { useMamaReact } from "@/components/mama-provider";
 import { Button } from "@/components/ui/button";
 import { Wash } from "@/components/wash";
 import { Text } from "@/components/ui/text";
@@ -25,6 +26,9 @@ const LOCKUP_SIZE = { width: 220, height: 251 } as const;
 export default function SignInScreen() {
   const { status, signIn, signInApple, signInDev } = useAuth();
   const { colorScheme } = useColorScheme();
+  // Mama waves from the dock once the cook is in; a session restored at launch gets no wave.
+  const react = useMamaReact();
+  const welcome = () => react({ type: "signed.in" });
   const [error, setError] = useState<string | null>(() =>
     peekSignedOutReason() === "expired" ? SESSION_EXPIRED_MESSAGE : null,
   );
@@ -75,6 +79,7 @@ export default function SignInScreen() {
               onPress={() => {
                 beginAttempt();
                 void signInApple()
+                  .then(welcome)
                   .catch((error: unknown) => {
                     const message = reportSignInFailure(error, "apple");
                     if (message) {
@@ -95,6 +100,7 @@ export default function SignInScreen() {
               onPress={() => {
                 beginAttempt();
                 void signIn()
+                  .then(welcome)
                   .catch((error: unknown) => {
                     const message = reportSignInFailure(error, "google");
                     if (message) {
@@ -115,6 +121,7 @@ export default function SignInScreen() {
               onPress={() => {
                 beginAttempt();
                 void signInDev()
+                  .then(welcome)
                   .catch((error: unknown) => {
                     const message = reportSignInFailure(error, "dev");
                     if (message) {

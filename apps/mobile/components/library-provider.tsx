@@ -1,5 +1,5 @@
 import { mockCategories, mockRecipes, type Category, type Recipe } from "@mama/shared";
-import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type Dispatch, type ReactNode } from "react";
 
 import {
   ApiError,
@@ -12,7 +12,7 @@ import {
 } from "@/lib/api/library";
 import { getSupabase } from "@/lib/auth/client";
 import { runWithLiveSession } from "@/lib/auth/live-session";
-import { reduceLibrary, type LibraryState } from "@/lib/library-state";
+import { reduceLibrary, type LibraryAction, type LibraryState } from "@/lib/library-state";
 
 const remote = apiBaseUrl() !== null;
 
@@ -21,10 +21,14 @@ const initialState: LibraryState = {
   categories: remote ? [] : mockCategories,
   previews: {},
   ready: !remote,
+  loadFailed: false,
 };
 
 type LibraryContextValue = {
   ready: boolean;
+  /** The library could not be loaded (our side or the network). `reload` tries again. */
+  loadFailed: boolean;
+  reload: () => void;
   recipes: Recipe[];
   categories: Category[];
   previewFor: (path: string) => string | undefined;
@@ -36,6 +40,24 @@ type LibraryContextValue = {
 };
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
+
+/**
+ * Loads the library with a session that is refreshed if it expired. No session means the
+ * cook signed out, so the cache is cleared; any other failure is shown as `oops` with a retry.
+ */
+function loadWithLiveSession(dispatch: Dispatch<LibraryAction>): void {
+  void runWithLiveSession((token) => loadLibrary(token))
+    .then((loaded) => {
+      if (!loaded) {
+        dispatch({ type: "clear" });
+        return;
+      }
+      dispatch({ type: "replace", recipes: loaded.recipes, categories: loaded.categories });
+    })
+    .catch(() => {
+      dispatch({ type: "load-failed" });
+    });
+}
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reduceLibrary, initialState);
@@ -65,20 +87,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         })
         .catch((error: unknown) => {
           if (!(error instanceof ApiError) || error.status !== 401) {
-            dispatch({ type: "clear" });
+            dispatch({ type: "load-failed" });
             return;
           }
-          void runWithLiveSession((token) => loadLibrary(token))
-            .then((loaded) => {
-              if (!loaded) {
-                dispatch({ type: "clear" });
-                return;
-              }
-              dispatch({ type: "replace", recipes: loaded.recipes, categories: loaded.categories });
-            })
-            .catch(() => {
-              dispatch({ type: "clear" });
-            });
+          loadWithLiveSession(dispatch);
         });
     });
     return () => {
@@ -86,9 +98,19 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const reload = useCallback(() => {
+    if (!remote) {
+      return;
+    }
+    dispatch({ type: "loading" });
+    loadWithLiveSession(dispatch);
+  }, []);
+
   const value = useMemo<LibraryContextValue>(
     () => ({
       ready: state.ready,
+      loadFailed: state.loadFailed,
+      reload,
       recipes: state.recipes,
       categories: state.categories,
       previewFor: (path) => state.previews[path],
@@ -154,7 +176,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         return true;
       },
     }),
-    [state],
+    [state, reload],
   );
 
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;

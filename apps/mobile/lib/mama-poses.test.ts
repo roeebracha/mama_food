@@ -9,7 +9,7 @@ describe("mama poses", () => {
       expect(mamaLoops(pose, false)).toBe(false);
       expect(mamaLoops(pose, true)).toBe(true);
     }
-    expect(mamaPoses.filter(mamaPlaysOnce)).toEqual(["chefs-kiss", "thumbs", "celebrate"]);
+    expect(mamaPoses.filter(mamaPlaysOnce)).toEqual(["wave", "snap", "oops", "chefs-kiss", "thumbs", "celebrate"]);
   });
 
   it("has a still frame for every pose", () => {

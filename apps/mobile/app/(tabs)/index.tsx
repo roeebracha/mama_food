@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { ready, categories } = useLibrary();
+  const { ready, loadFailed, reload, categories } = useLibrary();
   const [query, setQuery] = useState("");
   const sorted = useMemo(
     () => [...categories].sort((left, right) => left.sortOrder - right.sortOrder),
@@ -69,12 +69,23 @@ export default function HomeScreen() {
           </Link>
         </View>
 
-        {!ready ? (
+        {loadFailed ? (
+          <View className="items-center gap-3 py-6">
+            <MamaSlot size={160} state="system_error" />
+            <Text className="text-center">אוי, לא הצלחתי להביא את הקטגוריות. ננסה שוב?</Text>
+            <Button onPress={reload} variant="secondary">
+              <Text>ננסה שוב</Text>
+            </Button>
+          </View>
+        ) : !ready ? (
           <View className="items-center gap-2 py-6">
-            <MamaSlot delayMs={MAMA_DELAY_MS} pose="stir" size={160} />
+            <MamaSlot delayMs={MAMA_DELAY_MS} size={160} state="loading" />
           </View>
         ) : sorted.length === 0 ? (
-          <Text className="text-muted-foreground">עוד אין קטגוריות. אפשר להוסיף אותן במסך הקטגוריות.</Text>
+          <View className="items-center gap-2 py-6">
+            <MamaSlot size={160} state="empty" />
+            <Text className="text-muted-foreground text-center">עוד אין קטגוריות. אפשר להוסיף אותן במסך הקטגוריות.</Text>
+          </View>
         ) : (
           <View className="-m-2 flex-row flex-wrap">
             {sorted.map((category) => (
