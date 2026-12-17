@@ -188,3 +188,49 @@ describe("recipeFromPage", () => {
     ).toBeNull();
   });
 });
+
+describe("jsonLdNodes on hostile markup", () => {
+  const FOUR_MB = 4 * 1024 * 1024;
+
+  function seconds(run: () => unknown): number {
+    const started = performance.now();
+    run();
+    return (performance.now() - started) / 1000;
+  }
+
+  it("reads a page of '<script ' openers with no '>' in linear time", () => {
+    const html = "<script ".repeat(FOUR_MB / 8);
+    expect(seconds(() => jsonLdNodes(html))).toBeLessThan(3);
+    expect(jsonLdNodes(html)).toEqual([]);
+  });
+
+  it("reads a page of JSON-LD openers with no closing tag in linear time", () => {
+    const html = '<script type="application/ld+json">'.repeat(FOUR_MB / 35);
+    expect(seconds(() => jsonLdNodes(html))).toBeLessThan(3);
+    expect(jsonLdNodes(html)).toEqual([]);
+  });
+
+  it("reads a page of 'type' followed by endless spaces in linear time", () => {
+    const html = "<script type" + " ".repeat(FOUR_MB) + ">";
+    expect(seconds(() => jsonLdNodes(html))).toBeLessThan(3);
+  });
+
+  it("reads a page of many ordinary scripts in linear time, and still finds the recipe at the end", () => {
+    const html =
+      "<script>var a=1</script>".repeat(FOUR_MB / 24) +
+      '<script type="application/ld+json">{"@type":"Recipe","name":"סלט"}</script>';
+    let nodes: Record<string, unknown>[] = [];
+    expect(seconds(() => (nodes = jsonLdNodes(html)))).toBeLessThan(3);
+    expect(nodes).toEqual([{ "@type": "Recipe", name: "סלט" }]);
+  });
+
+  it("still finds several JSON-LD blocks, whatever the quoting and case of the type", () => {
+    const html = [
+      "<script type='application/ld+json'>{\"@type\":\"A\"}</script>",
+      "<SCRIPT TYPE=application/ld+json id=x>{\"@type\":\"B\"}</SCRIPT>",
+      "<script type=\"text/javascript\">{\"@type\":\"no\"}</script>",
+      "<script id=y type = \"application/ld+json\" >{\"@type\":\"C\"}</script>",
+    ].join("\n");
+    expect(jsonLdNodes(html).map((node) => node["@type"]).sort()).toEqual(["A", "B", "C"]);
+  });
+});

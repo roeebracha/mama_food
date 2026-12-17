@@ -9,7 +9,7 @@ import {
   IMAGE_NOT_FOUND_MESSAGE,
   IMAGE_READ_FAILED_MESSAGE,
 } from "./messages";
-import { runExtractionJob, runScheduledExtraction } from "./worker";
+import { errorSummary, redactSecrets, runExtractionJob, runScheduledExtraction } from "./worker";
 
 const caller: Caller = { userId: "user-a", jwt: "token-a" };
 
@@ -111,8 +111,7 @@ describe("extraction worker", () => {
     });
     expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
     expect(JSON.stringify(failed)).not.toContain("sk-live-secret");
-    expect(logged[0]).toBeInstanceOf(Error);
-    expect((logged[0] as Error).message).toContain("sk-live-secret");
+    expect(logged[0]).toEqual({ name: "Error", message: "gateway 500 [REDACTED] and the prompt" });
   });
 
   it("does not show the model id name when EXTRACTION_MODEL is unset", async () => {
@@ -168,8 +167,51 @@ describe("extraction worker", () => {
     expect(failed.error).toBe(EXTRACTION_FAILED_MESSAGE);
     expect(JSON.stringify(failed)).not.toContain("aborted");
     expect(logged[0]?.message).toBe("extraction model call timed out");
-    expect(logged[0]?.error).toBe(timeout);
+    expect(logged[0]?.error).toEqual({ name: "TimeoutError", message: "The operation was aborted due to timeout" });
     expect((await store.getJob(caller, started.id))?.error).toBe(EXTRACTION_FAILED_MESSAGE);
+  });
+});
+
+describe("model call failure logging", () => {
+  it("logs only the error name and message, never the request body or response", async () => {
+    const store = createMemoryStore();
+    const started = await store.startJob(caller, {
+      sourceType: "photo",
+      imageId: "img",
+      path: "users/user-a/note.jpg",
+    });
+    const logged: unknown[] = [];
+    const providerError = Object.assign(new Error("gateway 400"), {
+      name: "AI_APICallError",
+      requestBodyValues: { prompt: "תוכן התמונה של המבשלת" },
+      responseBody: "raw provider response",
+    });
+    await runExtractionJob({
+      store,
+      caller,
+      job: started,
+      source: { kind: "image" as const, bytes: new Uint8Array([1]) },
+      modelId: "test-model",
+      callModel: async () => {
+        throw providerError;
+      },
+      log: (_message, error) => {
+        logged.push(error);
+      },
+    });
+    expect(logged).toEqual([{ name: "AI_APICallError", message: "gateway 400" }]);
+    const written = JSON.stringify(logged);
+    expect(written).not.toContain("תוכן התמונה");
+    expect(written).not.toContain("raw provider response");
+  });
+
+  it("summarizes something thrown that is not an Error without copying it", () => {
+    expect(errorSummary({ requestBodyValues: "secret" })).toEqual({
+      name: "object",
+      message: "(not an Error)",
+    });
+    expect(errorSummary("plain")).toEqual({ name: "string", message: "plain" });
+    expect(errorSummary(new Error(".. ".repeat(300))).message).toHaveLength(500);
   });
 });
 
@@ -205,7 +247,7 @@ describe("scheduled extraction", () => {
     expect(JSON.stringify(failed)).not.toContain("NoSuchKey");
   });
 
-  it("fails with a read message when the download is transient, and keeps the raw error in the log", async () => {
+  it("fails with a read message when the download is transient, and logs only the error name and message", async () => {
     const store = createMemoryStore();
     const started = await store.startJob(caller, {
       sourceType: "photo",
@@ -229,7 +271,7 @@ describe("scheduled extraction", () => {
     });
     expect(failed.error).toBe(IMAGE_READ_FAILED_MESSAGE);
     expect(JSON.stringify(failed)).not.toContain("ETIMEDOUT");
-    expect(logged[0]).toBe(cause);
+    expect(logged[0]).toEqual({ name: "RecipeImageReadError", message: "recipe-image-read-failed" });
     expect((await store.getJob(caller, started.id))?.status).toBe("failed");
   });
 });
@@ -257,5 +299,54 @@ describe("extraction route schedules work without waiting", () => {
     expect(scheduled).toBe(true);
     const body = (await response.json()) as { job: { status: string } };
     expect(body.job.status).toBe("queued");
+  });
+});
+
+describe("redactSecrets", () => {
+  const hex = "0123456789abcdef0123456789abcdef";
+  const base64 = "QWxhZGRpbjpvcGVuIHNlc2FtZSEhQWxhZGRpbg";
+  const base64url = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9_-";
+
+  it.each([
+    ["sk- key", "gateway said sk-abc123XYZ failed", "sk-abc123XYZ"],
+    ["sk_live key", "key sk_live_51H8xYz failed", "sk_live_51H8xYz"],
+    ["sk-proj key", "key sk-proj-AbCdEf123 failed", "sk-proj-AbCdEf123"],
+    ["Bearer token", "sent Bearer abc.def-ghi_jkl and got 401", "abc.def-ghi_jkl"],
+    ["bearer, lower case", "sent bearer tok123", "tok123"],
+    ["Authorization header", "Authorization: Basic dXNlcjpwdw== refused", "dXNlcjpwdw"],
+    ["authorization with Bearer", "authorization: Bearer shorttok refused", "shorttok"],
+    ["postgres connection string", "connect postgres://mama:hunter2@db.example.com:5432/app failed", "hunter2"],
+    ["postgresql connection string", "connect postgresql://mama:hunter2@db.example.com/app failed", "hunter2"],
+    ["other scheme with credentials", "fetch https://user:p4ssw0rd@example.com/x failed", "p4ssw0rd"],
+    ["long hex token", `token ${hex} rejected`, hex],
+    ["long base64 token", `token ${base64}== rejected`, base64],
+    ["long base64url token", `token ${base64url} rejected`, base64url],
+  ])("redacts a %s", (_name, input, secret) => {
+    const out = redactSecrets(input);
+    expect(out).toContain("[REDACTED]");
+    expect(out).not.toContain(secret);
+  });
+
+  it("leaves ordinary messages alone", () => {
+    expect(redactSecrets("connect ETIMEDOUT 10.0.0.5")).toBe("connect ETIMEDOUT 10.0.0.5");
+    expect(redactSecrets("The operation was aborted due to timeout")).toBe(
+      "The operation was aborted due to timeout",
+    );
+  });
+
+  it("redacts a secret that crosses the 500-character cut", () => {
+    const out = redactSecrets("a ".repeat(240) + "sk-live-" + "z".repeat(80));
+    expect(out).not.toContain("sk-live");
+    expect(out.length).toBeLessThanOrEqual(500);
+  });
+
+  it("runs in linear time on hostile 4 MB messages", () => {
+    const size = 4 * 1024 * 1024;
+    for (const unit of ["authorization: ", "bearer ", "a://:", "sk-", "sk_", "0123456789abcdef ", "Aa1+/_-=", " \t"]) {
+      const input = unit.repeat(Math.ceil(size / unit.length));
+      const started = performance.now();
+      redactSecrets(input);
+      expect((performance.now() - started) / 1000).toBeLessThan(3);
+    }
   });
 });

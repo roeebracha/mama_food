@@ -34,82 +34,160 @@ function hostIsLocalName(hostname: string): boolean {
   return LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix));
 }
 
-function ipv4IsPublic(address: string): boolean {
-  const parts = address.split(".").map((part) => Number(part));
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
-    return false;
+/**
+ * Address ranges a page fetch must never reach, as [address, prefix length].
+ * The check runs on bytes, never on the text of an address: IPv6 has many
+ * spellings of the same address (compressed, expanded, mixed with a dotted
+ * IPv4 tail, or the hex form WHATWG URL and DNS hand back, such as
+ * ::ffff:7f00:1), and text matching misses some of them.
+ */
+type Range = readonly [address: string, prefix: number];
+
+const IPV4_BLOCKED: readonly Range[] = [
+  ["0.0.0.0", 8], // "this" network
+  ["10.0.0.0", 8], // private
+  ["100.64.0.0", 10], // carrier-grade NAT
+  ["127.0.0.0", 8], // loopback
+  ["169.254.0.0", 16], // link-local, including the cloud metadata address
+  ["172.16.0.0", 12], // private
+  ["192.0.0.0", 24], // IETF protocol assignments
+  ["192.0.2.0", 24], // documentation (TEST-NET-1)
+  ["192.88.99.0", 24], // 6to4 relay anycast
+  ["192.168.0.0", 16], // private
+  ["198.18.0.0", 15], // benchmarking
+  ["198.51.100.0", 24], // documentation (TEST-NET-2)
+  ["203.0.113.0", 24], // documentation (TEST-NET-3)
+  ["224.0.0.0", 4], // multicast
+  ["240.0.0.0", 4], // reserved, up to the broadcast address 255.255.255.255
+];
+
+const IPV6_BLOCKED: readonly Range[] = [
+  ["::", 96], // unspecified, loopback, and the deprecated IPv4-compatible form
+  ["::ffff:0:0:0", 96], // IPv4-translated (SIIT): carries an IPv4 address we would not see
+  ["64:ff9b::", 96], // NAT64: reaches an IPv4 address we would not see
+  ["64:ff9b:1::", 48], // local-use NAT64
+  ["100::", 64], // discard-only
+  ["2001::", 23], // IETF protocol assignments, including Teredo (2001::/32)
+  ["2001:db8::", 32], // documentation
+  ["2002::", 16], // 6to4: carries an IPv4 address we would not see
+  ["3fff::", 20], // documentation
+  ["fc00::", 7], // unique local
+  ["fe80::", 10], // link-local
+  ["fec0::", 10], // deprecated site-local
+  ["ff00::", 8], // multicast
+];
+
+/** The IPv4-mapped range, ::ffff:0:0/96. Its address is judged by the IPv4 it carries. */
+const IPV4_MAPPED_PREFIX = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff];
+
+function parseIpv4(address: string): number[] | null {
+  const parts = address.split(".");
+  if (parts.length !== 4) {
+    return null;
   }
-  const [a, b] = parts as [number, number, number, number];
-  if (a === 0 || a === 10 || a === 127) {
-    return false; // this host, private, loopback
+  const bytes: number[] = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) {
+      return null;
+    }
+    const value = Number(part);
+    if (value > 255) {
+      return null;
+    }
+    bytes.push(value);
   }
-  if (a === 100 && b >= 64 && b <= 127) {
-    return false; // carrier-grade NAT
-  }
-  if (a === 169 && b === 254) {
-    return false; // link-local, including the cloud metadata address
-  }
-  if (a === 172 && b >= 16 && b <= 31) {
-    return false; // private
-  }
-  if (a === 192 && (b === 168 || b === 0)) {
-    return false; // private, and IETF protocol assignments
-  }
-  if (a === 198 && (b === 18 || b === 19)) {
-    return false; // benchmarking
-  }
-  if (a >= 224) {
-    return false; // multicast and reserved, up to 255.255.255.255
-  }
-  return true;
+  return bytes;
 }
 
-/** The IPv4 address an IPv6 address carries, for a mapped or NAT64 form. */
-function embeddedIpv4(address: string): string | null {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
-  if (mapped?.[1]) {
-    return mapped[1];
+/** Sixteen bytes for an IPv6 address in any spelling, or null if it is not one. */
+function parseIpv6(address: string): number[] | null {
+  const text = (address.split("%")[0] ?? "").toLowerCase();
+  const halves = text.split("::");
+  if (halves.length > 2) {
+    return null;
   }
-  const nat64 = /^64:ff9b::(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
-  return nat64?.[1] ?? null;
+  const toGroups = (part: string): number[] | null => {
+    if (part === "") {
+      return [];
+    }
+    const groups: number[] = [];
+    const pieces = part.split(":");
+    for (const [index, piece] of pieces.entries()) {
+      if (index === pieces.length - 1 && piece.includes(".")) {
+        const tail = parseIpv4(piece); // ::ffff:127.0.0.1 and similar
+        if (!tail) {
+          return null;
+        }
+        groups.push(tail[0]! * 256 + tail[1]!, tail[2]! * 256 + tail[3]!);
+        continue;
+      }
+      if (!/^[0-9a-f]{1,4}$/.test(piece)) {
+        return null;
+      }
+      groups.push(Number.parseInt(piece, 16));
+    }
+    return groups;
+  };
+  const head = toGroups(halves[0] ?? "");
+  const tail = halves.length === 2 ? toGroups(halves[1] ?? "") : [];
+  if (!head || !tail) {
+    return null;
+  }
+  let groups: number[];
+  if (halves.length === 2) {
+    const missing = 8 - head.length - tail.length;
+    if (missing < 1) {
+      return null; // "::" stands for at least one group
+    }
+    groups = [...head, ...new Array<number>(missing).fill(0), ...tail];
+  } else {
+    groups = head;
+  }
+  if (groups.length !== 8) {
+    return null;
+  }
+  return groups.flatMap((group) => [group >> 8, group & 0xff]);
 }
 
-function ipv6IsPublic(address: string): boolean {
-  const embedded = embeddedIpv4(address);
-  if (embedded) {
-    return ipv4IsPublic(embedded);
+function inRange(bytes: readonly number[], [network, prefix]: Range): boolean {
+  const base = network.includes(":") ? parseIpv6(network) : parseIpv4(network);
+  if (!base) {
+    throw new Error("page-address: bad range " + network);
   }
-  const host = address.toLowerCase().split("%")[0] ?? "";
-  if (host === "::" || host === "::1") {
-    return false; // unspecified, loopback
+  const whole = Math.floor(prefix / 8);
+  for (let index = 0; index < whole; index += 1) {
+    if (bytes[index] !== base[index]) {
+      return false;
+    }
   }
-  const head = host.split(":")[0] ?? "";
-  const leading = Number.parseInt(head.padEnd(4, "0"), 16);
-  if (Number.isNaN(leading)) {
-    return false;
+  const rest = prefix % 8;
+  if (rest === 0) {
+    return true;
   }
-  if ((leading & 0xfe00) === 0xfc00) {
-    return false; // fc00::/7, unique local
+  const mask = (0xff << (8 - rest)) & 0xff;
+  return ((bytes[whole] ?? 0) & mask) === ((base[whole] ?? 0) & mask);
+}
+
+function ipv4BytesArePublic(bytes: readonly number[]): boolean {
+  return !IPV4_BLOCKED.some((range) => inRange(bytes, range));
+}
+
+function ipv6BytesArePublic(bytes: readonly number[]): boolean {
+  if (IPV4_MAPPED_PREFIX.every((value, index) => bytes[index] === value)) {
+    return ipv4BytesArePublic(bytes.slice(12));
   }
-  if ((leading & 0xffc0) === 0xfe80) {
-    return false; // fe80::/10, link-local
-  }
-  if ((leading & 0xff00) === 0xff00) {
-    return false; // ff00::/8, multicast
-  }
-  if (host.startsWith("2002:")) {
-    return false; // 6to4 carries an IPv4 address we would not see
-  }
-  return true;
+  return !IPV6_BLOCKED.some((range) => inRange(bytes, range));
 }
 
 export function addressIsPublic(address: string): boolean {
   const family = isIP(address);
   if (family === 4) {
-    return ipv4IsPublic(address);
+    const bytes = parseIpv4(address);
+    return bytes !== null && ipv4BytesArePublic(bytes);
   }
   if (family === 6) {
-    return ipv6IsPublic(address);
+    const bytes = parseIpv6(address);
+    return bytes !== null && ipv6BytesArePublic(bytes);
   }
   return false;
 }
