@@ -71,24 +71,24 @@ Every pose is a Lottie file in `design/mama/` with an animated WebP preview in `
 
 The app plays Mama with `apps/mobile/components/mama.tsx` (`lottie-react-native`). It ships all 16 poses: their JSON is in `apps/mobile/assets/mama/` and their behaviour (loops or plays once, Reduce Motion still frame) in `apps/mobile/lib/mama-poses.ts`. `love` and `timer` ship before their screens (favourites, cooking timers). A new pose is copied from `design/mama/mama-<pose>.json` into `apps/mobile/assets/mama/` and added to `mama-poses.ts`, the `SOURCES` map and the state table below.
 
-Screens do not pick a pose. They report a state, and `apps/mobile/lib/mama-state-machine.ts` maps it to a pose and a line. That table is the code's copy of the one below; a test checks that every pose the app ships is in it.
+Screens do not pick a pose. They report a state, and `apps/mobile/lib/mama-state-machine.ts` maps it to a pose and a line. That table is the code's copy of the one below, lines included; a test checks that every pose the app ships is in it.
 
-| App state | Pose | Where |
-| --- | --- | --- |
-| `idle` | `idle` | The dock, an empty mamaAI chat |
-| `loading` | `stir` | Home and the recipe list, after 1s |
-| `photo.sent` | `snap` | Processing, a photo waiting in the queue |
-| `extracting` | `read` | Processing, reading a photo or a page |
-| `extracting.finishing` | `taste` | Processing, after 4s of reading |
-| `searching` | `search` | The recipe list, filtered to nothing |
-| `empty` | `sleep` | Home with no categories |
-| `coach` | `point` | The empty recipe list, pointing at the add button |
-| `chatting` | `read` | The dock and the thread while Mama answers |
-| `input_error` | `confused` | A failed extraction (every failure, until the job says why) |
-| `system_error` | `oops` | The library failed to load, a chat answer failed |
-| `welcome` | `wave` | Dock reaction after sign-in |
-| `recipe.opened` / `recipe.saved` / `milestone` | `chefs-kiss` / `thumbs` / `celebrate` | Dock reactions |
-| `favorited` / `timer` | `love` / `timer` | Not on a screen yet |
+| App state | Pose | Line | Where |
+| --- | --- | --- | --- |
+| `idle` | `idle` | מה מבשלים היום? | The dock, an empty mamaAI chat |
+| `loading` | `stir` | רגע, אני מערבבת… | Home and the recipe list, after 1s |
+| `photo.sent` | `snap` | צילמתי! | Processing, a photo waiting in the queue |
+| `extracting` | `read` | קוראת את המתכון… | Processing, reading a photo or a page |
+| `extracting.finishing` | `taste` | עוד רגע, טועמת… | Processing, after 4s of reading |
+| `searching` | `search` | מחפשת… | The recipe list, filtered to nothing |
+| `empty` | `sleep` | עוד אין פה מתכונים | Home with no categories |
+| `coach` | `point` | לחצו כאן כדי להוסיף מתכון | The empty recipe list, pointing at the add button |
+| `chatting` | `read` | מאמא חושבת… | The dock and the thread while Mama answers |
+| `input_error` | `confused` | לא הצלחתי לקרוא את התמונה | A failed extraction (every failure, until the job says why) |
+| `system_error` | `oops` | אוי, משהו השתבש. ננסה שוב? | The library failed to load, a chat answer failed |
+| `welcome` | `wave` | שלום! איזה כיף שחזרתם | Dock reaction after sign-in |
+| `recipe.opened` / `recipe.saved` / `milestone` | `chefs-kiss` / `thumbs` / `celebrate` | איזה טעים! / נשמר! / מזל טוב! המתכון הראשון שלכם | Dock reactions |
+| `favorited` / `timer` | `love` / `timer` | נוסף למועדפים / הגיע הזמן לבדוק את התנור! | Not on a screen yet |
 
 ```tsx
 import { Mama, MAMA_DELAY_MS } from "@/components/mama";
