@@ -6,10 +6,9 @@ import { useMamaChat } from "@/components/mama-chat-provider";
 import { useMamaStage } from "@/components/mama-provider";
 import { Text } from "@/components/ui/text";
 import { colors } from "@/lib/design-tokens";
-import { REACTION_TTL_MS, reactionExpired } from "@/lib/mama-director";
-import { mamaAiHref } from "@/lib/mama-chat";
-import type { MamaPose } from "@/lib/mama-poses";
-import { chatState, mamaLook } from "@/lib/mama-state-machine";
+import { reactionExpired, reactionTimeLeft } from "@/lib/mama-director";
+import { failedAnswerId, mamaAiHref } from "@/lib/mama-chat";
+import { chatState, mamaLook, type MamaState } from "@/lib/mama-state-machine";
 import {
   artTransform,
   boxOffset,
@@ -52,7 +51,7 @@ type Frame = {
   origin: { x: number; y: number };
 };
 type Target =
-  { mode: "off" } | { mode: "dock" | "hero"; rect: MamaRect; pose: MamaPose };
+  { mode: "off" } | { mode: "dock" | "hero"; rect: MamaRect; state: MamaState };
 
 const FLIGHT = { duration: MAMA_FLIGHT_MS, easing: Easing.out(Easing.cubic) };
 const FADE_MS = 160;
@@ -88,6 +87,8 @@ function Stage() {
   const { thinking, messages } = useMamaChat();
   const { colorScheme } = useColorScheme();
   const [bubbleOpen, setBubbleOpen] = useState(false);
+  // The failed answer the cook has moved on from by typing: Mama's `oops` ends there (lib/mama-chat.ts).
+  const [acknowledgedFailure, setAcknowledgedFailure] = useState<string | null>(null);
   const reduceMotion = useReducedMotion();
   const router = useRouter();
   const stageRef = useRef<ComponentRef<typeof View>>(null);
@@ -118,10 +119,10 @@ function Stage() {
       return {
         mode: "hero",
         rect: heroRect(scene, frame.origin),
-        pose: scene.pose,
+        state: scene.state,
       };
     }
-    return { mode: "dock", rect: dockRect(frame, bottom), pose: mamaLook("idle").pose };
+    return { mode: "dock", rect: dockRect(frame, bottom), state: "idle" };
   }, [frame, shownMode, scene, bottom]);
 
   const x = useSharedValue(0);
@@ -198,19 +199,14 @@ function Stage() {
   const chatting = docked && bubbleOpen;
   // Reactions play only in the dock, and not over the chat. A hero or a hidden screen keeps its own pose.
   const playing = docked && !bubbleOpen ? reaction : null;
-  const lastMessage = messages.at(-1);
-  const pose: MamaPose = chatting
-    ? mamaLook(
-        chatState({
-          thinking,
-          lastFailed: lastMessage?.role === "mama" && lastMessage.status === "failed",
-        }),
-      ).pose
+  const failedAnswer = failedAnswerId(messages, acknowledgedFailure);
+  const mamaState: MamaState = chatting
+    ? chatState({ thinking, lastFailed: failedAnswer !== null })
     : playing
-      ? playing.pose
+      ? playing.state
       : target.mode === "off"
-        ? mamaLook("idle").pose
-        : target.pose;
+        ? "idle"
+        : target.state;
 
   const closeBubble = () => {
     Keyboard.dismiss();
@@ -253,21 +249,29 @@ function Stage() {
       ? reduceMotion
         ? REACTION_STILL_MS
         : REACTION_MAX_MS
-      : REACTION_TTL_MS;
+      : reactionTimeLeft(reaction, Date.now());
     const timer = setTimeout(() => finishReaction(reaction.id), wait);
     return () => clearTimeout(timer);
   }, [reaction, docked, reduceMotion, finishReaction]);
 
-  const playingLine = playing?.line;
+  // What Mama says beside the dock: a reaction's line, or her `oops` line over a failed answer.
+  // Both are said aloud to a screen reader, once per caption (a new key says the same line again).
+  const caption: { key: string; line: string } | null = playing
+    ? { key: `reaction-${playing.id}`, line: playing.line }
+    : chatting && failedAnswer !== null && mamaState === "system_error"
+      ? { key: `failed-${failedAnswer}`, line: mamaLook("system_error").line }
+      : null;
+  const captionKey = caption?.key ?? null;
+  const captionLine = caption?.line ?? null;
   useEffect(() => {
-    if (playingLine) {
-      AccessibilityInfo.announceForAccessibility(playingLine);
+    if (captionKey !== null && captionLine !== null) {
+      AccessibilityInfo.announceForAccessibility(captionLine);
     }
-  }, [playingLine]);
+  }, [captionKey, captionLine]);
 
   // What Mama says sits beside the dock, toward the middle of the screen, moved like the box.
   const lineOffset =
-    playing && target.mode === "dock" && frame
+    caption && target.mode === "dock" && frame
       ? {
           x:
             target.rect.x +
@@ -336,8 +340,8 @@ function Stage() {
                 onAnimationFinish={
                   playing ? () => finishReaction(playing.id) : undefined
                 }
-                pose={pose}
                 size={MAMA_ART_SIZE}
+                state={mamaState}
               />
             </Animated.View>
           )}
@@ -355,9 +359,9 @@ function Stage() {
           style={StyleSheet.absoluteFill}
         />
       </Animated.View>
-      {playing && lineOffset ? (
+      {caption && lineOffset ? (
         <Animated.View
-          key={playing.id}
+          key={caption.key}
           accessibilityElementsHidden
           entering={FadeIn.duration(FADE_MS)}
           exiting={FadeOut.duration(FADE_MS)}
@@ -377,7 +381,7 @@ function Stage() {
         >
           {/* NativeWind styles a plain View; an Animated.View drops className on web. */}
           <View className="bg-card border-border rounded-full border px-4 py-2 shadow-sm shadow-black/10">
-            <Text variant="label">{playing.line}</Text>
+            <Text variant="label">{caption.line}</Text>
           </View>
         </Animated.View>
       ) : null}
@@ -385,6 +389,11 @@ function Stage() {
         <MamaBubble
           layout={bubbleLayout(frame, target.rect, insets.top)}
           onClose={closeBubble}
+          onInput={() => {
+            if (failedAnswer !== null) {
+              setAcknowledgedFailure(failedAnswer);
+            }
+          }}
           onExpand={() => {
             closeBubble();
             router.push(mamaAiHref());
@@ -406,7 +415,7 @@ function useHeroDelay(
   const delayMs = scene.placement === "hero" ? (scene.delayMs ?? 0) : 0;
   const heroKey =
     mode === "hero" && scene.placement === "hero"
-      ? `${scene.pose}:${scene.size}`
+      ? `${scene.state}:${scene.size}`
       : null;
   const [elapsed, setElapsed] = useState<string | null>(null);
 

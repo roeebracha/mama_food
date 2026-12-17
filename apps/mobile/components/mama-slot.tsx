@@ -1,5 +1,5 @@
 import { useMamaScene } from "@/components/mama-provider";
-import { mamaLook, type MamaState } from "@/lib/mama-state-machine";
+import type { MamaState } from "@/lib/mama-state-machine";
 import { useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { View } from "react-native";
@@ -16,7 +16,6 @@ type TransitionEvents = { addListener: (event: "transitionEnd", callback: () => 
  * comes from the state machine (lib/mama-state-machine.ts), never from the screen.
  */
 export function MamaSlot({ state, size, delayMs = 0 }: { state: MamaState; size: number; delayMs?: number }) {
-  const { pose } = mamaLook(state);
   const ref = useRef<ComponentRef<typeof View>>(null);
   const [measured, setMeasured] = useState<Measured | null>(null);
   const navigation = useNavigation() as unknown as TransitionEvents;
@@ -32,7 +31,7 @@ export function MamaSlot({ state, size, delayMs = 0 }: { state: MamaState; size:
   // A pushed screen lays out while it is still sliding in; measure again where it stops.
   useEffect(() => navigation.addListener("transitionEnd", measure), [navigation, measure]);
 
-  useMamaScene(measured ? { placement: "hero", pose, ...measured, delayMs } : null);
+  useMamaScene(measured ? { placement: "hero", state, ...measured, delayMs } : null);
 
   return <View ref={ref} importantForAccessibility="no-hide-descendants" onLayout={measure} style={{ width: size, height: size }} />;
 }

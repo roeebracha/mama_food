@@ -14,7 +14,8 @@ import taste from "@/assets/mama/mama-taste.json";
 import thumbs from "@/assets/mama/mama-thumbs.json";
 import timer from "@/assets/mama/mama-timer.json";
 import wave from "@/assets/mama/mama-wave.json";
-import { MAMA_DELAY_MS, mamaLoops, mamaPoster, type MamaPose } from "@/lib/mama-poses";
+import { MAMA_DELAY_MS, mamaLoops, mamaPoster, resolvePose, type MamaPose } from "@/lib/mama-poses";
+import { mamaLook, type MamaState } from "@/lib/mama-state-machine";
 import LottieView, { type AnimationObject } from "lottie-react-native";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, View, type StyleProp, type ViewStyle } from "react-native";
@@ -39,7 +40,8 @@ const SOURCES: Record<MamaPose, AnimationObject> = {
 };
 
 export type MamaProps = {
-  pose: MamaPose;
+  /** The app state Mama is in. The pose comes from the state table; no caller picks one (ADR-025). */
+  state: MamaState;
   /** Width and height in points; the canvas is square (design/README.md: 160–220 full screen). */
   size?: number;
   /** Override the pose's default looping. */
@@ -53,8 +55,8 @@ export type MamaProps = {
   onAnimationFinish?: () => void;
 };
 
-/** Mama, the app's grandmother, playing one pose (ADR-023, design/README.md). */
-export function Mama({ pose, size = 160, loop, delayMs = 0, accessibilityLabel, style, onAnimationFinish }: MamaProps) {
+/** Mama, the app's grandmother, in one app state (ADR-023, design/README.md). This is the only component that handles a pose. */
+export function Mama({ state, size = 160, loop, delayMs = 0, accessibilityLabel, style, onAnimationFinish }: MamaProps) {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [visible, setVisible] = useState(delayMs === 0);
 
@@ -77,6 +79,8 @@ export function Mama({ pose, size = 160, loop, delayMs = 0, accessibilityLabel, 
     return <View importantForAccessibility="no-hide-descendants" style={box} />;
   }
 
+  // A pose with no animation drops to its fallback, so a missing file never leaves Mama blank.
+  const pose = resolvePose(mamaLook(state).pose, (candidate) => Boolean(SOURCES[candidate]));
   const loops = mamaLoops(pose, loop);
   return (
     <View

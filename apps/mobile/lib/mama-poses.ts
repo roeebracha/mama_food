@@ -48,6 +48,30 @@ const POSTER: Record<MamaPose, number> = {
   timer: 0.5,
 };
 
+/**
+ * What to draw if a pose has no animation to play (a missing or empty file): the nearest
+ * pose that is always there. Only the poses added in MAM-3 have one; the first nine ship
+ * with the app. A pose with no entry falls back to `idle`.
+ */
+export const POSE_FALLBACK: Partial<Record<MamaPose, MamaPose>> = {
+  oops: "confused",
+  taste: "read",
+  snap: "read",
+  wave: "idle",
+  point: "sleep",
+  love: "thumbs",
+  timer: "idle",
+};
+
+/** The pose to draw: `pose` if `has` it, else its fallback, else `idle`. Never throws. */
+export function resolvePose(pose: MamaPose, has: (pose: MamaPose) => boolean): MamaPose {
+  if (has(pose)) {
+    return pose;
+  }
+  const fallback = POSE_FALLBACK[pose];
+  return fallback !== undefined && has(fallback) ? fallback : "idle";
+}
+
 export function mamaPlaysOnce(pose: MamaPose): boolean {
   return PLAYS_ONCE.includes(pose);
 }

@@ -2,8 +2,8 @@ import { Mama } from "@/components/mama";
 import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
+import { MAMA_MIN_SIZE } from "@/lib/mama-stage";
 import { siteName, STARTER_QUESTIONS, type ChatMessage } from "@/lib/mama-chat";
-import { mamaLook } from "@/lib/mama-state-machine";
 import { cn } from "@/lib/utils";
 import type { SavedRecipeMatch, WebRecipe } from "@mama/shared";
 import { router } from "expo-router";
@@ -45,7 +45,7 @@ export function ChatMessageView({
         accessibilityLiveRegion="polite"
         className="bg-card border-border flex-row items-center gap-2 self-start rounded-lg rounded-es-sm border px-3 py-2"
       >
-        {thinkingMama ? <Mama delayMs={0} pose={mamaLook("chatting").pose} size={40} /> : null}
+        {thinkingMama ? <Mama delayMs={0} size={MAMA_MIN_SIZE} state="chatting" /> : null}
         <Text className="text-muted-foreground">מאמא חושבת…</Text>
       </View>
     );
@@ -156,10 +156,13 @@ export function StarterQuestions({ onPick }: { onPick: (question: string) => voi
 export function ChatInput({
   thinking,
   onSend,
+  onInput,
   className,
 }: {
   thinking: boolean;
   onSend: (text: string) => void;
+  /** Called when the cook types: the next input, which ends Mama's `oops` after a failed answer. */
+  onInput?: () => void;
   className?: string;
 }) {
   const [draft, setDraft] = useState("");
@@ -177,7 +180,10 @@ export function ChatInput({
         accessibilityLabel="שאלה למאמא"
         className="bg-card border-border text-foreground font-sans text-body placeholder:text-muted-foreground max-h-32 min-h-touch flex-1 rounded-sheet border px-5 py-3"
         multiline
-        onChangeText={setDraft}
+        onChangeText={(text) => {
+          setDraft(text);
+          onInput?.();
+        }}
         placeholder="מה יש לך במקרר?"
         textAlign="right"
         value={draft}

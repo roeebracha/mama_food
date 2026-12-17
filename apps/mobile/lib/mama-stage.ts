@@ -1,4 +1,4 @@
-import type { MamaPose } from "./mama-poses";
+import type { MamaState } from "./mama-state-machine";
 
 /**
  * Where the one Mama on screen sits (ADR-025). Screens declare a scene; the stage
@@ -18,7 +18,7 @@ export type MamaScene =
    * Mama is the protagonist of the screen, large, at a `MamaSlot`'s place (window
    * coordinates). With `delayMs`, she moves there only if the state lasts that long.
    */
-  | { placement: "hero"; pose: MamaPose; x: number; y: number; size: number; delayMs?: number }
+  | { placement: "hero"; state: MamaState; x: number; y: number; size: number; delayMs?: number }
   /** A photo or a focused task, so Mama steps aside. */
   | { placement: "hidden" };
 
@@ -29,6 +29,8 @@ export const DEFAULT_SCENE: MamaScene = { placement: "dock" };
 
 /** Dock diameter in points: the smallest size Mama still reads at (design/README.md, Meet Mama). */
 export const MAMA_DOCK_SIZE = 64;
+/** Below this Mama stops reading and the app icon stands in (design/README.md, Size): the toast and dock minimum. */
+export const MAMA_MIN_SIZE = 56;
 /** Distance from the screen's end edge (the left, in RTL). */
 export const MAMA_DOCK_EDGE = 16;
 /** Space between the dock and whatever is under it. */
